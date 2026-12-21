@@ -30,24 +30,39 @@ export async function createClient() {
 
 export async function requireUser() {
   const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  try {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
 
-  if (error || !user) {
+    if (error || !user) {
+      return {
+        user: null,
+        supabase,
+        errorResponse: NextResponse.json(
+          {
+            data: null,
+            error: { message: "Authentication required", code: "UNAUTHORIZED" },
+          },
+          { status: 401 }
+        ),
+      };
+    }
+
+    return { user, supabase, errorResponse: null };
+  } catch (err) {
+    console.error("requireUser error:", err);
     return {
       user: null,
       supabase,
       errorResponse: NextResponse.json(
         {
           data: null,
-          error: { message: "Authentication required", code: "UNAUTHORIZED" },
+          error: { message: "Authentication service unavailable", code: "AUTH_ERROR" },
         },
         { status: 401 }
       ),
     };
   }
-
-  return { user, supabase, errorResponse: null };
 }

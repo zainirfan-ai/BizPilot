@@ -67,13 +67,25 @@ const STEPS = [
   },
 ];
 
-async function HeaderAuthActions() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+async function getIsAuthenticated(): Promise<boolean> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return false;
+  }
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return Boolean(user);
+  } catch {
+    return false;
+  }
+}
 
-  if (user) {
+async function HeaderAuthActions() {
+  const isLoggedIn = await getIsAuthenticated();
+
+  if (isLoggedIn) {
     return (
       <Link href="/dashboard">
         <Button className="h-10">Open dashboard</Button>
@@ -96,12 +108,9 @@ async function HeaderAuthActions() {
 }
 
 async function HeroAuthActions() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const isLoggedIn = await getIsAuthenticated();
 
-  if (user) {
+  if (isLoggedIn) {
     return (
       <Link href="/dashboard">
         <Button size="lg" className="h-12 px-6 text-base">

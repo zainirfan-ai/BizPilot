@@ -25,17 +25,24 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     return apiError("Product not found", "NOT_FOUND", 404);
   }
 
-  const { data: salesHistory } = await supabase
+  const { data: salesHistoryRaw } = await supabase
     .from("order_items")
-    .select("id, quantity, unit_price, order:orders!inner(id, order_number, status, created_at, user_id)")
+    .select("id, quantity, unit_price, order:orders!inner(id, order_number, status, created_at)")
     .eq("product_id", id)
-    .eq("orders.user_id", user.id)
-    .order("orders(created_at)", { ascending: false })
-    .limit(20);
+    .limit(50);
+
+  const salesHistory = ((salesHistoryRaw ?? []) as unknown as {
+    id: string;
+    quantity: number;
+    unit_price: number;
+    order: { id: string; order_number: number; status: string; created_at: string };
+  }[])
+    .sort((a, b) => new Date(b.order.created_at).getTime() - new Date(a.order.created_at).getTime())
+    .slice(0, 20);
 
   return apiSuccess({
     product,
-    salesHistory: salesHistory ?? [],
+    salesHistory,
   });
 }
 
