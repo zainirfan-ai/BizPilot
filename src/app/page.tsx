@@ -67,6 +67,40 @@ const STEPS = [
   },
 ];
 
+const SHOP_TYPES = [
+  {
+    title: "Clothing & Boutiques",
+    description: "Track seasonal collections, unit margins, and repeat VIP buyers.",
+  },
+  {
+    title: "Perfumes & Cosmetics",
+    description: "Monitor fast-moving bottles, attar testers, and low-stock alerts.",
+  },
+  {
+    title: "Footwear & Accessories",
+    description: "Organize SKUs, categories, and multi-item customer orders with ease.",
+  },
+  {
+    title: "Groceries & General Retail",
+    description: "View daily revenue charts, profit reports, and instant restock lists.",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Is my shop data private?",
+    a: "Yes. Every account is protected by Supabase Auth and PostgreSQL Row Level Security (RLS), so only you can view or edit your shop data.",
+  },
+  {
+    q: "How does the AI Assistant know my numbers?",
+    a: "On every question, our server builds a compact, privacy-safe summary of your real revenue, top products, low stock, and recent orders—never exposing customer emails or phone numbers.",
+  },
+  {
+    q: "Can I try it without entering products one by one?",
+    a: "Yes! After signing up, go to Settings and click Load sample data to populate realistic products, customers, and orders in one click.",
+  },
+];
+
 async function getIsAuthenticated(): Promise<boolean> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return false;
@@ -246,6 +280,49 @@ export default function LandingPage() {
                 <CardContent className="text-sm text-muted-foreground">
                   {s.description}
                 </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Shop Types */}
+      <section className="border-t border-border bg-muted/35 py-16">
+        <div className="mx-auto max-w-6xl px-4 md:px-6">
+          <div className="mb-10 text-center">
+            <h2 className="font-display text-3xl font-bold">Built for every retail shop</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Designed around the real workflows of independent store owners.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {SHOP_TYPES.map((shop) => (
+              <Card key={shop.title} className="border-border bg-card">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{shop.title}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-muted-foreground">
+                  {shop.description}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section className="py-16">
+        <div className="mx-auto max-w-4xl px-4 md:px-6">
+          <div className="mb-10 text-center">
+            <h2 className="font-display text-3xl font-bold">Frequently asked questions</h2>
+          </div>
+          <div className="space-y-4">
+            {FAQS.map((faq) => (
+              <Card key={faq.q} className="border-border bg-card">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{faq.q}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-muted-foreground">{faq.a}</CardContent>
               </Card>
             ))}
           </div>

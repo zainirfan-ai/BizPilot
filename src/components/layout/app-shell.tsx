@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   Bot,
   ChevronLeft,
   ChevronRight,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -41,7 +43,9 @@ const NAV_ITEMS = [
   { href: "/products", label: "Products", icon: Package },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/orders", label: "Orders", icon: ShoppingCart },
+  { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/assistant", label: "AI Assistant", icon: Bot },
+  { href: "/help", label: "Help & Guide", icon: HelpCircle },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -51,7 +55,9 @@ function getPageTitle(pathname: string): string {
   if (pathname.startsWith("/customers")) return "Customers";
   if (pathname.startsWith("/orders/new")) return "New Order";
   if (pathname.startsWith("/orders")) return "Orders";
+  if (pathname.startsWith("/reports")) return "Reports & Profit";
   if (pathname.startsWith("/assistant")) return "AI Assistant";
+  if (pathname.startsWith("/help")) return "Help & Guide";
   if (pathname.startsWith("/settings")) return "Settings";
   return "BizPilot";
 }
@@ -69,10 +75,12 @@ export function AppShell({ userEmail, initialProfile, children }: AppShellProps)
   const { setTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const syncedThemeRef = useRef(false);
 
-  // Database theme wins on login/load and syncs localStorage
+  // Database theme wins on initial login/mount and syncs localStorage
   useEffect(() => {
-    if (initialProfile?.theme && isValidTheme(initialProfile.theme)) {
+    if (!syncedThemeRef.current && initialProfile?.theme && isValidTheme(initialProfile.theme)) {
+      syncedThemeRef.current = true;
       void setTheme(initialProfile.theme, false);
     }
   }, [initialProfile?.theme, setTheme]);

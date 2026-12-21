@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, MailCheck, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { generateStrongPassword } from "@/lib/password";
 import { signupSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,12 +39,25 @@ export default function SignupPage() {
   const {
     register,
     watch,
+    setValue,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
     defaultValues: { full_name: "", business_name: "", email: "", password: "" },
   });
+
+  const handleSuggestPassword = async () => {
+    const suggested = generateStrongPassword(14);
+    setValue("password", suggested, { shouldValidate: true, shouldDirty: true });
+    setShowPassword(true);
+    try {
+      await navigator.clipboard.writeText(suggested);
+      toast.success("Strong password generated and copied to clipboard");
+    } catch {
+      toast.success("Strong password generated");
+    }
+  };
 
   const passwordValue = watch("password");
   const strength = getPasswordStrength(passwordValue || "");
@@ -149,7 +163,17 @@ export default function SignupPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="password">Password</Label>
+              <button
+                type="button"
+                onClick={() => void handleSuggestPassword()}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                Suggest strong password
+              </button>
+            </div>
             <div className="relative">
               <Input
                 id="password"

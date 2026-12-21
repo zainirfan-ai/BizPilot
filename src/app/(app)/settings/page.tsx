@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Loader2, ShieldAlert, Sparkles } from "lucide-react";
+import { Check, Loader2, ShieldAlert, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { generateStrongPassword } from "@/lib/password";
 import { useTheme } from "@/components/providers";
 import { CURRENCIES } from "@/lib/format";
 import { THEMES } from "@/lib/themes";
@@ -118,6 +119,18 @@ export default function SettingsPage() {
     resolver: zodResolver(passwordSchema),
     defaultValues: { password: "", confirmPassword: "" },
   });
+
+  const handleSuggestNewPassword = async () => {
+    const suggested = generateStrongPassword(14);
+    passwordForm.setValue("password", suggested, { shouldValidate: true });
+    passwordForm.setValue("confirmPassword", suggested, { shouldValidate: true });
+    try {
+      await navigator.clipboard.writeText(suggested);
+      toast.success(`Suggested password copied: ${suggested}`);
+    } catch {
+      toast.success(`Suggested password filled: ${suggested}`);
+    }
+  };
 
   const handleChangePassword = async (values: PasswordFormValues) => {
     const supabase = createClient();
@@ -380,7 +393,17 @@ export default function SettingsPage() {
                 className="max-w-md space-y-4"
               >
                 <div className="space-y-1.5">
-                  <Label htmlFor="new_password">New password</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="new_password">New password</Label>
+                    <button
+                      type="button"
+                      onClick={() => void handleSuggestNewPassword()}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Suggest password
+                    </button>
+                  </div>
                   <Input
                     id="new_password"
                     type="password"

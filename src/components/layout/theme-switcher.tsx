@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Palette } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,6 +21,7 @@ interface ThemeSwitcherProps {
 
 export function ThemeSwitcher({ persistToDb = true }: ThemeSwitcherProps) {
   const { theme, setTheme } = useTheme();
+  const currentTheme = THEMES.find((t) => t.id === theme) ?? THEMES[0];
 
   return (
     <DropdownMenu>
@@ -27,23 +29,29 @@ export function ThemeSwitcher({ persistToDb = true }: ThemeSwitcherProps) {
         render={
           <Button
             variant="outline"
-            size="icon"
             aria-label="Switch color theme"
-            className="h-10 w-10 rounded-lg border-border bg-card hover:bg-muted"
+            className="h-10 gap-2 rounded-lg border-border bg-card px-2.5 text-foreground hover:bg-muted"
           />
         }
       >
-        <Palette className="h-4 w-4 text-foreground" />
+        <Palette className="h-4 w-4 shrink-0 text-primary" />
+        <span className="hidden text-xs font-medium sm:inline">{currentTheme.name}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>Theme</DropdownMenuLabel>
+      <DropdownMenuContent
+        align="end"
+        className="w-56 border border-border bg-popover text-popover-foreground"
+      >
+        <DropdownMenuLabel>Color Theme</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {THEMES.map((item) => {
           const active = item.id === theme;
           return (
             <DropdownMenuItem
               key={item.id}
-              onClick={() => void setTheme(item.id, persistToDb)}
+              onClick={() => {
+                void setTheme(item.id, persistToDb);
+                toast.success(`Theme: ${item.name}`);
+              }}
               className={cn(
                 "flex cursor-pointer items-center justify-between gap-2 py-2",
                 active && "bg-muted font-medium"
