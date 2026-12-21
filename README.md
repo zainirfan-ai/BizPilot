@@ -80,7 +80,14 @@ Browser (Next.js Client + React Query)
 4. Deploy, then update `NEXT_PUBLIC_APP_URL` and Supabase Auth Redirect URLs to your live Vercel domain.
 
 ## Screenshots
-_Screenshots will be added after Phase 6 verification._
+_Screenshots can be captured from the live deployment._
+
+## Teacher Demo Script (3 Minutes)
+1. **Sign up & Theme**: Open the landing page, click **Get started**, create an account, and switch the top-bar palette between **Creamy**, **Midnight**, **Ocean**, **Forest**, and **Rose Sunset**.
+2. **Load Sample Data / Add Product**: Go to **Settings → Load sample data** (or add a product in **Products**), then test search, category filter, and CSV export.
+3. **Create & Cancel an Order**: Open **Orders → New order**, pick a customer and products, click **Create order** (stock decreases automatically), then view the printable invoice or cancel to verify stock restoration.
+4. **Live Dashboard**: Open **Dashboard** to inspect total revenue, 30-day revenue area chart, top 5 products bar chart, and quick-restock a low-stock item.
+5. **AI Business Assistant**: Open **AI Assistant**, click **"What sold best this month?"** or **"Which products are low on stock?"**, refresh the page to confirm chat history persists, and copy a generated WhatsApp message.
 
 ## Troubleshooting
 - **AI Assistant returns 503 or model error**: Verify `OPENROUTER_API_KEY` and check that `OPENROUTER_MODEL` is still active on OpenRouter.

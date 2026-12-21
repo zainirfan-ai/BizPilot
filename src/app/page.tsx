@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -66,14 +67,69 @@ const STEPS = [
   },
 ];
 
-export default async function LandingPage() {
+async function HeaderAuthActions() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isLoggedIn = Boolean(user);
+  if (user) {
+    return (
+      <Link href="/dashboard">
+        <Button className="h-10">Open dashboard</Button>
+      </Link>
+    );
+  }
 
+  return (
+    <>
+      <Link href="/login">
+        <Button variant="ghost" className="h-10">
+          Log in
+        </Button>
+      </Link>
+      <Link href="/signup">
+        <Button className="h-10">Get started</Button>
+      </Link>
+    </>
+  );
+}
+
+async function HeroAuthActions() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (user) {
+    return (
+      <Link href="/dashboard">
+        <Button size="lg" className="h-12 px-6 text-base">
+          Open dashboard
+          <ArrowRight className="ml-2 h-4 w-4" />
+        </Button>
+      </Link>
+    );
+  }
+
+  return (
+    <>
+      <Link href="/signup">
+        <Button size="lg" className="h-12 px-6 text-base">
+          Get started free
+          <ArrowRight className="ml-2 h-4 w-4" />
+        </Button>
+      </Link>
+      <Link href="/login">
+        <Button size="lg" variant="outline" className="h-12 px-6 text-base">
+          Log in
+        </Button>
+      </Link>
+    </>
+  );
+}
+
+export default function LandingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Header */}
@@ -88,22 +144,15 @@ export default async function LandingPage() {
 
           <div className="flex items-center gap-2">
             <ThemeSwitcher persistToDb={false} />
-            {isLoggedIn ? (
-              <Link href="/dashboard">
-                <Button className="h-10">Open dashboard</Button>
-              </Link>
-            ) : (
-              <>
-                <Link href="/login">
-                  <Button variant="ghost" className="h-10">
-                    Log in
-                  </Button>
-                </Link>
+            <Suspense
+              fallback={
                 <Link href="/signup">
                   <Button className="h-10">Get started</Button>
                 </Link>
-              </>
-            )}
+              }
+            >
+              <HeaderAuthActions />
+            </Suspense>
           </div>
         </div>
       </header>
@@ -123,28 +172,18 @@ export default async function LandingPage() {
             advisor together in one fast, mobile-friendly workspace.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            {isLoggedIn ? (
-              <Link href="/dashboard">
-                <Button size="lg" className="h-12 px-6 text-base">
-                  Open dashboard
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              </Link>
-            ) : (
-              <>
+            <Suspense
+              fallback={
                 <Link href="/signup">
                   <Button size="lg" className="h-12 px-6 text-base">
                     Get started free
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                 </Link>
-                <Link href="/login">
-                  <Button size="lg" variant="outline" className="h-12 px-6 text-base">
-                    Log in
-                  </Button>
-                </Link>
-              </>
-            )}
+              }
+            >
+              <HeroAuthActions />
+            </Suspense>
           </div>
         </div>
       </section>

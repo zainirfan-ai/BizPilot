@@ -10,7 +10,7 @@ import { formatCurrency, formatDateTime } from "@/lib/format";
 import type { ApiResponse, Order, OrderStatus } from "@/types/database";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,

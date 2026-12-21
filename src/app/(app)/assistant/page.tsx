@@ -54,12 +54,11 @@ function AssistantWorkspace() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const urlConvId = searchParams.get("c");
+  const activeConvId = searchParams.get("c");
   const urlPrefill = searchParams.get("q");
 
-  const [activeConvId, setActiveConvId] = useState<string | null>(urlConvId);
   const [input, setInput] = useState(urlPrefill ?? "");
-  const [localMessages, setLocalMessages] = useState<
+  const [optimisticMessages, setOptimisticMessages] = useState<
     Pick<ChatMessage, "id" | "role" | "content" | "created_at">[]
   >([]);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
@@ -68,16 +67,6 @@ function AssistantWorkspace() {
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (urlPrefill) {
-      setInput(urlPrefill);
-    }
-  }, [urlPrefill]);
-
-  useEffect(() => {
-    setActiveConvId(urlConvId);
-  }, [urlConvId]);
 
   const { data: conversations = [], isLoading: loadingConvs } = useQuery<ChatConversation[]>({
     queryKey: ["chat-conversations"],
@@ -100,15 +89,10 @@ function AssistantWorkspace() {
     },
   });
 
-  useEffect(() => {
-    if (!activeConvId) {
-      setLocalMessages([]);
-      return;
-    }
-    if (activeDetail?.messages) {
-      setLocalMessages(activeDetail.messages);
-    }
-  }, [activeConvId, activeDetail]);
+  const localMessages = [
+    ...(activeConvId ? activeDetail?.messages ?? [] : []),
+    ...optimisticMessages,
+  ];
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -141,16 +125,17 @@ function AssistantWorkspace() {
         content: messageText,
         created_at: new Date().toISOString(),
       };
-      setLocalMessages((prev) => [...prev, optimisticUser]);
+      setOptimisticMessages((prev) => [...prev, optimisticUser]);
     },
-    onSuccess: (result) => {
-      setLocalMessages((prev) => [...prev, result.message]);
+    onSuccess: async (result) => {
       if (!activeConvId) {
-        setActiveConvId(result.conversationId);
         router.replace(`/assistant?c=${result.conversationId}`);
       }
-      void queryClient.invalidateQueries({ queryKey: ["chat-conversations"] });
-      void queryClient.invalidateQueries({ queryKey: ["chat-conversation", result.conversationId] });
+      await queryClient.invalidateQueries({ queryKey: ["chat-conversations"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["chat-conversation", result.conversationId],
+      });
+      setOptimisticMessages([]);
     },
     onError: (err: Error, messageText) => {
       setLastFailedPrompt(messageText);
@@ -168,8 +153,7 @@ function AssistantWorkspace() {
     onSuccess: (_data, deletedId) => {
       toast.success("Conversation deleted");
       if (activeConvId === deletedId) {
-        setActiveConvId(null);
-        setLocalMessages([]);
+        setOptimisticMessages([]);
         router.replace("/assistant");
       }
       void queryClient.invalidateQueries({ queryKey: ["chat-conversations"] });
@@ -186,15 +170,14 @@ function AssistantWorkspace() {
   };
 
   const handleNewChat = () => {
-    setActiveConvId(null);
-    setLocalMessages([]);
+    setOptimisticMessages([]);
     setLastFailedPrompt(null);
     setMobileHistoryOpen(false);
     router.replace("/assistant");
   };
 
   const handleSelectConv = (id: string) => {
-    setActiveConvId(id);
+    setOptimisticMessages([]);
     setLastFailedPrompt(null);
     setMobileHistoryOpen(false);
     router.replace(`/assistant?c=${id}`);

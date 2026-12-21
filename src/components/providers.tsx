@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { DEFAULT_THEME, isValidTheme, THEME_STORAGE_KEY } from "@/lib/themes";
@@ -20,6 +20,33 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
+const THEME_EVENT = "bizpilot-theme-change";
+
+function subscribeTheme(callback: () => void) {
+  window.addEventListener(THEME_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(THEME_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getThemeSnapshot(): ThemeId {
+  const attr = document.documentElement.getAttribute("data-theme");
+  if (isValidTheme(attr)) return attr;
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (isValidTheme(stored)) return stored;
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_THEME;
+}
+
+function getServerThemeSnapshot(): ThemeId {
+  return DEFAULT_THEME;
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -34,35 +61,20 @@ export function Providers({ children }: { children: React.ReactNode }) {
       })
   );
 
-  const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
-
-  useEffect(() => {
-    const attr = document.documentElement.getAttribute("data-theme");
-    if (isValidTheme(attr)) {
-      setThemeState(attr);
-      return;
-    }
-    try {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
-      if (isValidTheme(stored)) {
-        document.documentElement.setAttribute("data-theme", stored);
-        setThemeState(stored);
-      } else {
-        document.documentElement.setAttribute("data-theme", DEFAULT_THEME);
-      }
-    } catch {
-      document.documentElement.setAttribute("data-theme", DEFAULT_THEME);
-    }
-  }, []);
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
 
   const setTheme = useCallback(async (next: ThemeId, persistToDb = true) => {
-    setThemeState(next);
     document.documentElement.setAttribute("data-theme", next);
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
       // Ignore storage errors
     }
+    window.dispatchEvent(new Event(THEME_EVENT));
 
     if (persistToDb) {
       try {
