@@ -58,6 +58,7 @@ export default function SettingsPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [confirmWord, setConfirmWord] = useState("");
   const [deletingData, setDeletingData] = useState(false);
+  const [seeding, setSeeding] = useState(false);
 
   const { data: profile, isLoading } = useQuery<Profile>({
     queryKey: ["profile"],
@@ -127,6 +128,27 @@ export default function SettingsPage() {
     }
     toast.success("Password updated");
     passwordForm.reset();
+  };
+
+  const handleLoadSampleData = async () => {
+    setSeeding(true);
+    try {
+      const res = await fetch("/api/seed", { method: "POST" });
+      const json = (await res.json()) as ApiResponse<{ seeded: boolean; message: string }>;
+      if (!res.ok || !json.data) {
+        throw new Error(json.error?.message || "Failed to load sample data");
+      }
+      if (json.data.seeded) {
+        toast.success(json.data.message);
+        void queryClient.invalidateQueries();
+      } else {
+        toast.info(json.data.message);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to load sample data");
+    } finally {
+      setSeeding(false);
+    }
   };
 
   const handleDeleteAllData = async () => {
@@ -252,6 +274,29 @@ export default function SettingsPage() {
                   </Button>
                 </form>
               )}
+            </CardContent>
+          </Card>
+
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-primary" />
+                Demo &amp; Sample Data
+              </CardTitle>
+              <CardDescription>
+                Populate your shop with sample products, customers, and orders to test the dashboard
+                and AI assistant. Only runs if you have no products yet.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button
+                variant="outline"
+                disabled={seeding}
+                onClick={() => void handleLoadSampleData()}
+              >
+                {seeding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Load sample data
+              </Button>
             </CardContent>
           </Card>
         </TabsContent>
