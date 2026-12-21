@@ -1,36 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BizPilot — AI-Powered Business Assistant MVP
 
-## Getting Started
+A full-stack business management web application for small retail shop owners (clothing, perfumes, footwear, groceries, general retail) with inventory tracking, customer management, transactional order processing, live analytics, and an OpenRouter-powered AI Business Assistant.
 
-First, run the development server:
+- **Live Demo**: _Coming soon (Vercel deployment URL will be added in Phase 6)_
+- **Repository**: _GitHub URL will be added once pushed_
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features
+- **Authentication & Multi-Tenant Security**: Email/password signup, login, password reset, and Row Level Security (RLS) via Supabase Auth.
+- **Dashboard Analytics**: Real-time revenue KPIs, 30-day revenue trend chart, top 5 products bar chart, recent orders, and low-stock quick restock.
+- **Products & Inventory**: Full CRUD, SKU & category tracking, profit margin calculation, low-stock alerts, server-side search/filter/sort/pagination, and CSV export.
+- **Customers**: Full CRUD, search, customer detail page with order history and total spend, and one-click WhatsApp messaging link.
+- **Orders & Invoicing**: Multi-item order creation with atomic stock deduction, status workflow (`pending`, `paid`, `shipped`, `delivered`, `cancelled`), cancellation with automatic stock restoration, and print-ready invoice view.
+- **AI Business Assistant**: Context-aware chatbot powered by OpenRouter API with persistent conversation history, suggested prompts, and markdown tables.
+- **5 Switchable Themes**: Creamy (default), Midnight (dark), Ocean, Forest, and Rose Sunset — persisted in both `localStorage` and user profile.
+
+## Tech Stack
+- **Framework**: Next.js (App Router, TypeScript strict)
+- **Styling**: Tailwind CSS + CSS variables + `shadcn/ui` + `lucide-react`
+- **Database & Auth**: Supabase (PostgreSQL + Auth + RLS)
+- **AI**: OpenRouter API (server-side route handler only)
+- **Validation & Forms**: Zod + React Hook Form
+- **Charts & Client State**: Recharts + TanStack Query
+- **Deployment**: Vercel
+
+## Architecture Overview
+```
+Browser (Next.js Client + React Query)
+   ├──► Next.js App Router & Middleware (Session Refresh & Route Protection)
+   └──► Next.js API Route Handlers (/api/*)
+           ├──► Supabase PostgreSQL (Auth, RLS, create_order / cancel_order RPCs)
+           └──► OpenRouter API (Server-side only with compact business snapshot)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Folder Structure
+- `src/app/` — Public landing page, `(auth)` pages, `(app)` authenticated pages, and `api/` route handlers
+- `src/components/` — `ui/` (shadcn/ui), `layout/`, `products/`, `customers/`, `orders/`, `dashboard/`, `chat/`
+- `src/lib/` — Supabase clients, OpenRouter wrapper, chat context builder, Zod validators, formatters, themes, rate limiter
+- `src/types/` — TypeScript database and API types
+- `supabase/` — `schema.sql` and `seed.sql`
+- `docs/` — `PROJECT_DOCUMENTATION.md`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Local Setup
+1. **Clone & Install**
+   ```bash
+   git clone <your-repo-url>
+   cd bizpilot
+   npm install
+   ```
+2. **Create Supabase Project & Run Schema**
+   - Create a free project at [supabase.com](https://supabase.com).
+   - Open the **SQL Editor** and run the contents of `supabase/schema.sql`.
+3. **Configure Environment Variables**
+   ```bash
+   cp .env.example .env.local
+   ```
+   Fill in your Supabase URL, anon key, and OpenRouter API key.
+   > **Free OpenRouter Models**: Free models on OpenRouter change frequently. Check the current free model list at [openrouter.ai/models?max_price=0](https://openrouter.ai/models?max_price=0) and set `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODEL` in `.env.local` (never hardcode model names in source files).
+4. **Run Development Server**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment Variables
+| Variable | Where to Get It | Visibility |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project Settings → API | Public |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Project Settings → API | Public |
+| `OPENROUTER_API_KEY` | OpenRouter Keys Dashboard | **Secret (Server only)** |
+| `OPENROUTER_MODEL` | OpenRouter Models (`:free`) | Server only |
+| `OPENROUTER_FALLBACK_MODEL` | OpenRouter Models (`:free`) | Server only |
+| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` or Vercel URL | Public |
+| `NEXT_PUBLIC_APP_NAME` | `BizPilot` | Public |
 
-## Learn More
+## Deployment (Vercel)
+1. Push this repository to GitHub.
+2. Import the repository in Vercel (Framework: Next.js).
+3. Add all environment variables from `.env.example` in Vercel Project Settings.
+4. Deploy, then update `NEXT_PUBLIC_APP_URL` and Supabase Auth Redirect URLs to your live Vercel domain.
 
-To learn more about Next.js, take a look at the following resources:
+## Screenshots
+_Screenshots will be added after Phase 6 verification._
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Troubleshooting
+- **AI Assistant returns 503 or model error**: Verify `OPENROUTER_API_KEY` and check that `OPENROUTER_MODEL` is still active on OpenRouter.
+- **Auth redirects to `/login` after signup**: If email confirmation is enabled in Supabase, check your inbox or disable "Confirm email" in Supabase Authentication → Providers → Email for local testing.
