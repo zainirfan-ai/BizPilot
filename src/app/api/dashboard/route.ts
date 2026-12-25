@@ -7,31 +7,47 @@ export async function GET() {
   if (errorResponse || !user) return errorResponse!;
 
   const [productsRes, customersRes, ordersRes] = await Promise.all([
-    supabase.from("products").select("*").eq("user_id", user.id),
+    supabase
+      .from("products")
+      .select("id, name, sku, stock, low_stock_threshold, is_demo")
+      .eq("user_id", user.id),
     supabase.from("customers").select("id", { count: "exact", head: true }).eq("user_id", user.id),
     supabase
       .from("orders")
       .select(
-        "id, order_number, status, total, created_at, customer:customers(name), order_items(product_name, quantity, unit_price)"
+        "id, order_number, status, total, created_at, is_demo, customer:customers(name), order_items(product_name, quantity, unit_price)"
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
   ]);
 
-  if (productsRes.error || customersRes.error || ordersRes.error) {
-    console.error(
-      "GET /api/dashboard error:",
-      productsRes.error?.message || customersRes.error?.message || ordersRes.error?.message
-    );
+  const queryErrors = [
+    ["products", productsRes.error],
+    ["customers", customersRes.error],
+    ["orders", ordersRes.error],
+  ] as const;
+  for (const [query, error] of queryErrors) {
+    if (error) {
+      console.error(`GET /api/dashboard ${query} query failed:`, {
+        code: error.code,
+        message: error.message,
+      });
+    }
+  }
+  if (queryErrors.some(([, error]) => error)) {
     return apiError("Failed to load dashboard data", "DB_ERROR", 500);
   }
 
-  const products = (productsRes.data ?? []) as Product[];
+  const products = (productsRes.data ?? []) as Pick<
+    Product,
+    "id" | "name" | "sku" | "stock" | "low_stock_threshold" | "is_demo"
+  >[];
   const totalCustomers = customersRes.count ?? 0;
   const orders = (ordersRes.data ?? []) as unknown as (Pick<
     Order,
     "id" | "order_number" | "status" | "total" | "created_at"
   > & {
+    is_demo: boolean;
     customer: { name: string } | null;
     order_items: { product_name: string; quantity: number; unit_price: number }[];
   })[];
@@ -110,6 +126,7 @@ export async function GET() {
     status: o.status,
     total: Number(o.total),
     created_at: o.created_at,
+    is_demo: o.is_demo,
   }));
 
   return apiSuccess({

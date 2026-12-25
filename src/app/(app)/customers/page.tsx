@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 import type { ApiResponse, Customer } from "@/types/database";
 import { CustomerFormDialog } from "@/components/customers/customer-form-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -184,12 +185,15 @@ export default function CustomersPage() {
                 {data.items.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell>
-                      <Link
-                        href={`/customers/${c.id}`}
-                        className="font-medium text-foreground hover:text-primary hover:underline"
-                      >
-                        {c.name}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/customers/${c.id}`}
+                          className="font-medium text-foreground hover:text-primary hover:underline"
+                        >
+                          {c.name}
+                        </Link>
+                        {c.is_demo && <Badge variant="secondary">Demo</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">{c.phone || "—"}</TableCell>
                     <TableCell className="text-muted-foreground">{c.email || "—"}</TableCell>
@@ -244,12 +248,15 @@ export default function CustomersPage() {
                 <CardContent className="space-y-2.5 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <Link
-                        href={`/customers/${c.id}`}
-                        className="font-semibold text-foreground hover:text-primary hover:underline"
-                      >
-                        {c.name}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/customers/${c.id}`}
+                          className="font-semibold text-foreground hover:text-primary hover:underline"
+                        >
+                          {c.name}
+                        </Link>
+                        {c.is_demo && <Badge variant="secondary">Demo</Badge>}
+                      </div>
                       <p className="text-xs text-muted-foreground">{c.phone || "No phone"}</p>
                       {c.email && <p className="text-xs text-muted-foreground">{c.email}</p>}
                     </div>

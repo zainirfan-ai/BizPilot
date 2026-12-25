@@ -36,21 +36,7 @@ export async function POST(request: NextRequest) {
   }
 
   let conversationId = parsed.data.conversationId;
-
-  if (!conversationId) {
-    const title = parsed.data.message.slice(0, 40);
-    const { data: conv, error: convError } = await supabase
-      .from("chat_conversations")
-      .insert({ user_id: user.id, title })
-      .select("id")
-      .single();
-
-    if (convError || !conv) {
-      console.error("POST /api/chat create conversation error:", convError?.message);
-      return apiError("Failed to start conversation", "DB_ERROR", 500);
-    }
-    conversationId = conv.id;
-  } else {
+  if (conversationId) {
     const { data: existingConv, error: checkError } = await supabase
       .from("chat_conversations")
       .select("id")
@@ -63,68 +49,114 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Save user message
-  const { error: userMsgError } = await supabase.from("chat_messages").insert({
-    conversation_id: conversationId,
-    user_id: user.id,
-    role: "user",
-    content: parsed.data.message,
-  });
-
-  if (userMsgError) {
-    console.error("POST /api/chat save user message error:", userMsgError.message);
-    return apiError("Failed to save message", "DB_ERROR", 500);
-  }
-
-  // Load last 10 messages for short-term memory
-  const { data: historyRows } = await supabase
-    .from("chat_messages")
-    .select("role, content")
-    .eq("conversation_id", conversationId)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(10);
-
-  const history = [...(historyRows ?? [])].reverse().map((m) => ({
-    role: m.role as "user" | "assistant",
-    content: m.content,
-  }));
-
+  let historyRows: { role: string; content: string }[] = [];
+  let snapshot: string;
   try {
-    const snapshot = await buildBusinessSnapshot(supabase, user.id);
-    const systemPrompt = buildSystemPrompt(snapshot);
+    const historyQuery = conversationId
+      ? supabase
+          .from("chat_messages")
+          .select("role, content")
+          .eq("conversation_id", conversationId)
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(10)
+      : Promise.resolve({ data: [], error: null });
 
-    const { content } = await generateBusinessReply([
-      { role: "system", content: systemPrompt },
-      ...history,
+    const [businessSnapshot, historyResult] = await Promise.all([
+      buildBusinessSnapshot(supabase, user.id),
+      historyQuery,
     ]);
 
-    const { data: savedReply, error: replyError } = await supabase
-      .from("chat_messages")
-      .insert({
-        conversation_id: conversationId,
-        user_id: user.id,
-        role: "assistant",
-        content,
-      })
-      .select("id, role, content, created_at")
-      .single();
-
-    if (replyError || !savedReply) {
-      console.error("POST /api/chat save assistant message error:", replyError?.message);
-      return apiError("Failed to save AI response", "DB_ERROR", 500);
+    if (historyResult.error) {
+      console.error("POST /api/chat history query failed:", {
+        code: historyResult.error.code,
+        message: historyResult.error.message,
+      });
+      return apiError("Failed to load conversation history", "DB_ERROR", 500);
     }
 
-    return apiSuccess({
-      conversationId,
-      message: savedReply,
-    });
+    snapshot = businessSnapshot;
+    historyRows = historyResult.data ?? [];
   } catch (err) {
-    console.error("POST /api/chat OpenRouter error:", err instanceof Error ? err.message : err);
+    console.error("POST /api/chat context load failed:", err instanceof Error ? err.message : err);
+    return apiError("Failed to load chat context", "DB_ERROR", 500);
+  }
+
+  const history = [...historyRows].reverse().map((message) => ({
+    role: message.role as "user" | "assistant",
+    content: message.content,
+  }));
+
+  let content: string;
+  try {
+    const reply = await generateBusinessReply([
+      { role: "system", content: buildSystemPrompt(snapshot) },
+      ...history,
+      { role: "user", content: parsed.data.message },
+    ]);
+    content = reply.content;
+  } catch (err) {
+    console.error("POST /api/chat AI request failed:", err instanceof Error ? err.message : err);
     return apiError(
       "The AI assistant is temporarily unavailable. Please try again in a moment.",
       "AI_UNAVAILABLE",
       503
     );
   }
+
+  if (!conversationId) {
+    const { data: conv, error: convError } = await supabase
+      .from("chat_conversations")
+      .insert({ user_id: user.id, title: parsed.data.message.slice(0, 40) })
+      .select("id")
+      .single();
+
+    if (convError || !conv) {
+      console.error("POST /api/chat create conversation error:", {
+        code: convError?.code,
+        message: convError?.message,
+      });
+      return apiError("Failed to start conversation", "DB_ERROR", 500);
+    }
+    conversationId = conv.id;
+  }
+
+  const { data: savedMessages, error: messagesError } = await supabase
+    .from("chat_messages")
+    .insert([
+      {
+        conversation_id: conversationId,
+        user_id: user.id,
+        role: "user",
+        content: parsed.data.message,
+      },
+      {
+        conversation_id: conversationId,
+        user_id: user.id,
+        role: "assistant",
+        content,
+      },
+    ])
+    .select("id, role, content, created_at");
+
+  if (messagesError || !savedMessages) {
+    console.error("POST /api/chat save messages error:", {
+      code: messagesError?.code,
+      message: messagesError?.message,
+    });
+    return apiError("Failed to save the conversation", "DB_ERROR", 500);
+  }
+
+  const userMessage = savedMessages.find((message) => message.role === "user");
+  const assistantMessage = savedMessages.find((message) => message.role === "assistant");
+  if (!userMessage || !assistantMessage) {
+    console.error("POST /api/chat insert did not return both messages.");
+    return apiError("Failed to save the conversation", "DB_ERROR", 500);
+  }
+
+  return apiSuccess({
+    conversationId,
+    userMessage,
+    message: assistantMessage,
+  });
 }

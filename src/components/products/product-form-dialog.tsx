@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useProfile } from "@/hooks/use-profile";
 import { productSchema } from "@/lib/validators";
 import type { ApiResponse, Product } from "@/types/database";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ interface ProductFormDialogProps {
 
 export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDialogProps) {
   const queryClient = useQueryClient();
+  const { currency } = useProfile();
   const isEditing = Boolean(product);
 
   const form = useForm<ProductFormValues>({
@@ -92,10 +94,12 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
       }
       return json.data;
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success(isEditing ? "Product updated" : "Product added");
-      void queryClient.invalidateQueries({ queryKey: ["products"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       onOpenChange(false);
     },
     onError: (err: Error) => {
@@ -121,7 +125,7 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
         >
           <div className="space-y-1.5">
             <Label htmlFor="prod-name">Product name *</Label>
-            <Input id="prod-name" className="h-10" {...form.register("name")} />
+            <Input id="prod-name" required className="h-10" {...form.register("name")} />
             {form.formState.errors.name && (
               <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
             )}
@@ -131,6 +135,9 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
             <div className="space-y-1.5">
               <Label htmlFor="prod-sku">SKU</Label>
               <Input id="prod-sku" placeholder="e.g. PER-001" className="h-10" {...form.register("sku")} />
+              {form.formState.errors.sku && (
+                <p className="text-xs text-destructive">{form.formState.errors.sku.message}</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="prod-category">Category</Label>
@@ -140,17 +147,23 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
                 className="h-10"
                 {...form.register("category")}
               />
+              {form.formState.errors.category && (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.category.message}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="prod-price">Selling price *</Label>
+              <Label htmlFor="prod-price">Selling price ({currency}) *</Label>
               <Input
                 id="prod-price"
                 type="number"
                 step="0.01"
-                min="0"
+                min="0.01"
+                required
                 className="h-10"
                 {...form.register("price")}
               />
@@ -159,7 +172,7 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="prod-cost">Cost price</Label>
+              <Label htmlFor="prod-cost">Cost price ({currency})</Label>
               <Input
                 id="prod-cost"
                 type="number"
@@ -181,6 +194,7 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
                 id="prod-stock"
                 type="number"
                 min="0"
+                required
                 className="h-10"
                 {...form.register("stock")}
               />
@@ -197,6 +211,11 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
                 className="h-10"
                 {...form.register("low_stock_threshold")}
               />
+              {form.formState.errors.low_stock_threshold && (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.low_stock_threshold.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -208,6 +227,11 @@ export function ProductFormDialog({ open, onOpenChange, product }: ProductFormDi
               placeholder="Optional notes about size, scent, or supplier"
               {...form.register("description")}
             />
+            {form.formState.errors.description && (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.description.message}
+              </p>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-sm">

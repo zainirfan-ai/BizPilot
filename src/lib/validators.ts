@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THEME_IDS } from "@/types/database";
 
 export const loginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address"),
@@ -23,7 +24,7 @@ export const profileUpdateSchema = z.object({
   full_name: z.string().trim().min(1, "Full name is required").max(100).optional(),
   business_name: z.string().trim().min(1, "Business name is required").max(120).optional(),
   currency: z.enum(["PKR", "USD", "EUR", "GBP", "AED", "SAR"]).optional(),
-  theme: z.enum(["creamy", "midnight", "ocean", "forest", "rose-sunset"]).optional(),
+  theme: z.enum(THEME_IDS).optional(),
 });
 
 export const productSchema = z.object({
@@ -31,18 +32,33 @@ export const productSchema = z.object({
   sku: z.string().trim().max(60).optional().nullable(),
   category: z.string().trim().max(80).optional().nullable(),
   description: z.string().trim().max(1000).optional().nullable(),
-  price: z.coerce.number().min(0, "Price must be 0 or more"),
-  cost: z.coerce.number().min(0, "Cost must be 0 or more").default(0),
-  stock: z.coerce.number().int("Stock must be a whole number").min(0, "Stock cannot be negative"),
+  price: z
+    .union([z.number(), z.string().trim().min(1, "Price is required")])
+    .transform(Number)
+    .pipe(z.number().finite().gt(0, "Price must be greater than 0")),
+  cost: z.coerce.number().finite().min(0, "Cost must be 0 or more").default(0),
+  stock: z
+    .union([z.number(), z.string().trim().min(1, "Stock quantity is required")])
+    .transform(Number)
+    .pipe(
+      z
+        .number()
+        .finite()
+        .int("Stock must be a whole number")
+        .min(0, "Stock cannot be negative")
+    ),
   low_stock_threshold: z.coerce
     .number()
+    .finite()
     .int("Threshold must be a whole number")
     .min(0, "Threshold cannot be negative")
     .default(5),
   is_active: z.boolean().default(true),
 });
 
-export const productUpdateSchema = productSchema.partial();
+export const productUpdateSchema = productSchema
+  .partial()
+  .refine((values) => Object.keys(values).length > 0, "At least one product field is required");
 
 export const customerSchema = z.object({
   name: z.string().trim().min(1, "Customer name is required").max(150),
@@ -90,4 +106,9 @@ export const chatRequestSchema = z.object({
     .trim()
     .min(1, "Message cannot be empty")
     .max(2000, "Message is too long (max 2000 characters)"),
+});
+
+export const publicChatRequestSchema = z.object({
+  shopId: z.string().uuid("Invalid shop"),
+  message: chatRequestSchema.shape.message,
 });

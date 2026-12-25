@@ -8,6 +8,7 @@ import { useProfile } from "@/hooks/use-profile";
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { ApiResponse, Order } from "@/types/database";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -195,12 +196,15 @@ export default function OrdersPage() {
                 {data.items.map((o) => (
                   <TableRow key={o.id}>
                     <TableCell>
-                      <Link
-                        href={`/orders/${o.id}`}
-                        className="font-semibold text-primary hover:underline"
-                      >
-                        #{o.order_number}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/orders/${o.id}`}
+                          className="font-semibold text-primary hover:underline"
+                        >
+                          #{o.order_number}
+                        </Link>
+                        {o.is_demo && <Badge variant="secondary">Demo</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell>{o.customer?.name || "Walk-in customer"}</TableCell>
                     <TableCell className="text-muted-foreground">
@@ -228,6 +232,7 @@ export default function OrdersPage() {
                   <CardContent className="space-y-2 p-4">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-primary">#{o.order_number}</span>
+                      {o.is_demo && <Badge variant="secondary">Demo</Badge>}
                       <OrderStatusBadge status={o.status} />
                     </div>
                     <div className="flex items-center justify-between text-sm">

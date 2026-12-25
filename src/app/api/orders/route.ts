@@ -39,7 +39,10 @@ export async function GET(request: NextRequest) {
   const { data, error } = await query;
 
   if (error) {
-    console.error("GET /api/orders error:", error.message);
+    console.error("GET /api/orders query failed:", {
+      code: error.code,
+      message: error.message,
+    });
     return apiError("Failed to load orders", "DB_ERROR", 500);
   }
 

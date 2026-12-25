@@ -10,11 +10,11 @@ import {
   Check,
   Copy,
   History,
-  Loader2,
   MessageSquarePlus,
   RefreshCw,
   Send,
   Sparkles,
+  Square,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -49,6 +49,12 @@ interface ConversationDetailResponse {
   messages: Pick<ChatMessage, "id" | "role" | "content" | "created_at">[];
 }
 
+interface StreamResult {
+  conversation: ChatConversation;
+  userMessage: Pick<ChatMessage, "id" | "role" | "content" | "created_at">;
+  assistantMessage: Pick<ChatMessage, "id" | "role" | "content" | "created_at">;
+}
+
 function AssistantWorkspace() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -62,13 +68,22 @@ function AssistantWorkspace() {
     Pick<ChatMessage, "id" | "role" | "content" | "created_at">[]
   >([]);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [streamStopped, setStreamStopped] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChatConversation | null>(null);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const activeRequestRef = useRef<AbortController | null>(null);
 
-  const { data: conversations = [], isLoading: loadingConvs } = useQuery<ChatConversation[]>({
+  const {
+    data: conversations = [],
+    isLoading: loadingConvs,
+    isError: conversationsError,
+    error: conversationsErrorDetails,
+    refetch: refetchConversations,
+  } = useQuery<ChatConversation[]>({
     queryKey: ["chat-conversations"],
     queryFn: async () => {
       const res = await fetch("/api/chat/conversations");
@@ -78,7 +93,13 @@ function AssistantWorkspace() {
     },
   });
 
-  const { data: activeDetail, isLoading: loadingMessages } = useQuery<ConversationDetailResponse>({
+  const {
+    data: activeDetail,
+    isLoading: loadingMessages,
+    isError: messagesError,
+    error: messagesErrorDetails,
+    refetch: refetchMessages,
+  } = useQuery<ConversationDetailResponse>({
     queryKey: ["chat-conversation", activeConvId],
     enabled: Boolean(activeConvId),
     queryFn: async () => {
@@ -93,53 +114,156 @@ function AssistantWorkspace() {
     ...(activeConvId ? activeDetail?.messages ?? [] : []),
     ...optimisticMessages,
   ];
+  const lastMessageContent = localMessages[localMessages.length - 1]?.content;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [localMessages.length]);
+  }, [localMessages.length, lastMessageContent]);
 
   const sendMutation = useMutation({
-    mutationFn: async (messageText: string) => {
-      const res = await fetch("/api/chat", {
+    mutationFn: async ({
+      messageText,
+      signal,
+    }: {
+      messageText: string;
+      signal: AbortSignal;
+    }): Promise<StreamResult> => {
+      const res = await fetch("/api/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversationId: activeConvId ?? undefined,
           message: messageText,
         }),
+        signal,
       });
-      const json = (await res.json()) as ApiResponse<{
-        conversationId: string;
-        message: Pick<ChatMessage, "id" | "role" | "content" | "created_at">;
-      }>;
-      if (!res.ok || !json.data) {
-        throw new Error(json.error?.message || "Failed to get AI response");
+      if (!res.ok) {
+        const json = (await res.json()) as ApiResponse<null>;
+        throw new Error(json.error?.message || "Failed to get an AI response.");
       }
-      return json.data;
+      if (!res.body) throw new Error("The assistant did not return a response stream.");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let result: StreamResult | null = null;
+      const processFrame = (frame: string) => {
+        const lines = frame.split(/\r?\n/);
+        const event = lines.find((line) => line.startsWith("event:"))?.slice(6).trim();
+        const data = lines
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!event || !data) return;
+
+        let payload: {
+          content?: unknown;
+          message?: unknown;
+        } & Partial<StreamResult>;
+        try {
+          payload = JSON.parse(data) as typeof payload;
+        } catch {
+          throw new Error("The assistant returned an invalid response.");
+        }
+
+        if (event === "delta" && typeof payload.content === "string") {
+          setOptimisticMessages((current) =>
+            current.map((message) =>
+              message.id === "temp-assistant"
+                ? { ...message, content: message.content + payload.content }
+                : message
+            )
+          );
+        } else if (event === "done") {
+          result = payload as StreamResult;
+        } else if (event === "error") {
+          throw new Error(
+            typeof payload.message === "string"
+              ? payload.message
+              : "The assistant could not complete the response."
+          );
+        }
+      };
+
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done });
+          let boundary = /\r?\n\r?\n/.exec(buffer);
+          while (boundary) {
+            processFrame(buffer.slice(0, boundary.index));
+            buffer = buffer.slice(boundary.index + boundary[0].length);
+            boundary = /\r?\n\r?\n/.exec(buffer);
+          }
+          if (done) {
+            if (buffer.trim()) processFrame(buffer);
+            break;
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+
+      if (!result) throw new Error("The assistant ended the response unexpectedly. Please retry.");
+      return result;
     },
-    onMutate: (messageText) => {
+    onMutate: ({ messageText }) => {
       setLastFailedPrompt(null);
+      setSendError(null);
+      setStreamStopped(false);
       const optimisticUser = {
         id: `temp-${Date.now()}`,
         role: "user" as const,
         content: messageText,
         created_at: new Date().toISOString(),
       };
-      setOptimisticMessages((prev) => [...prev, optimisticUser]);
+      setOptimisticMessages((prev) => [
+        ...prev.filter((message) => message.id !== "temp-assistant"),
+        optimisticUser,
+        {
+          id: "temp-assistant",
+          role: "assistant" as const,
+          content: "",
+          created_at: new Date().toISOString(),
+        },
+      ]);
     },
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
+      const previous = queryClient.getQueryData<ConversationDetailResponse>([
+        "chat-conversation",
+        result.conversation.id,
+      ]);
+      queryClient.setQueryData<ConversationDetailResponse>(
+        ["chat-conversation", result.conversation.id],
+        {
+          conversation: result.conversation,
+          messages: [
+            ...(previous?.messages ?? []),
+            result.userMessage,
+            result.assistantMessage,
+          ],
+        }
+      );
       if (!activeConvId) {
-        router.replace(`/assistant?c=${result.conversationId}`);
+        router.replace(`/assistant?c=${result.conversation.id}`);
       }
-      await queryClient.invalidateQueries({ queryKey: ["chat-conversations"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["chat-conversation", result.conversationId],
-      });
       setOptimisticMessages([]);
+      setStreamStopped(false);
+      void queryClient.invalidateQueries({ queryKey: ["chat-conversations"] });
     },
-    onError: (err: Error, messageText) => {
+    onError: (err: Error, { messageText }) => {
+      if (err.name === "AbortError") {
+        setStreamStopped(true);
+        return;
+      }
       setLastFailedPrompt(messageText);
+      setSendError(err.message);
       toast.error(err.message);
+    },
+    onSettled: (_result, _error, variables) => {
+      if (activeRequestRef.current?.signal === variables.signal) {
+        activeRequestRef.current = null;
+      }
     },
   });
 
@@ -165,20 +289,28 @@ function AssistantWorkspace() {
   const handleSend = (text?: string) => {
     const messageText = (text ?? input).trim();
     if (!messageText || sendMutation.isPending) return;
-    if (!text) setInput("");
-    sendMutation.mutate(messageText);
+    setInput("");
+    const controller = new AbortController();
+    activeRequestRef.current = controller;
+    sendMutation.mutate({ messageText, signal: controller.signal });
   };
 
   const handleNewChat = () => {
+    activeRequestRef.current?.abort();
     setOptimisticMessages([]);
     setLastFailedPrompt(null);
+    setSendError(null);
+    setStreamStopped(false);
     setMobileHistoryOpen(false);
     router.replace("/assistant");
   };
 
   const handleSelectConv = (id: string) => {
+    activeRequestRef.current?.abort();
     setOptimisticMessages([]);
     setLastFailedPrompt(null);
+    setSendError(null);
+    setStreamStopped(false);
     setMobileHistoryOpen(false);
     router.replace(`/assistant?c=${id}`);
   };
@@ -209,9 +341,26 @@ function AssistantWorkspace() {
             ))}
           </div>
         ) : !conversations.length ? (
-          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-            No previous conversations yet.
-          </p>
+          conversationsError ? (
+            <div className="space-y-2 px-2 py-6 text-center text-xs text-destructive">
+              <p>
+                {conversationsErrorDetails instanceof Error
+                  ? conversationsErrorDetails.message
+                  : "Could not load chat history."}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void refetchConversations()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+              No previous conversations yet.
+            </p>
+          )
         ) : (
           conversations.map((conv) => {
             const active = conv.id === activeConvId;
@@ -251,7 +400,7 @@ function AssistantWorkspace() {
   );
 
   return (
-    <div className="flex h-[calc(100vh-8rem)] min-h-[480px] gap-4">
+    <div className="flex h-[calc(100dvh-8rem)] min-h-[360px] gap-4 sm:min-h-[480px]">
       {/* Desktop Conversation Sidebar */}
       <Card className="hidden w-72 shrink-0 overflow-hidden lg:flex lg:flex-col">
         {renderConversationList()}
@@ -313,6 +462,17 @@ function AssistantWorkspace() {
               <Skeleton className="ml-auto h-12 w-1/2" />
               <Skeleton className="h-24 w-3/4" />
             </div>
+          ) : messagesError ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+              <p className="text-sm text-destructive">
+                {messagesErrorDetails instanceof Error
+                  ? messagesErrorDetails.message
+                  : "Could not load this conversation."}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => void refetchMessages()}>
+                Retry
+              </Button>
+            </div>
           ) : localMessages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center py-8 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
@@ -358,12 +518,29 @@ function AssistantWorkspace() {
                       {isUser ? (
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       ) : (
-                        <div className="space-y-2 leading-relaxed [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                        <div className="space-y-2 leading-relaxed [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-3 [&_code]:rounded [&_code]:bg-background/70 [&_code]:px-1 [&_h1]:mb-2 [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-background [&_pre]:p-3 [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_ul]:list-disc [&_ul]:pl-5">
+                          {msg.content ? (
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                          ) : (
+                            <span className="sr-only">BizPilot AI is typing</span>
+                          )}
+                          {msg.id === "temp-assistant" && sendMutation.isPending && (
+                            <span
+                              className="inline-flex items-center gap-1.5 pt-1 text-xs text-muted-foreground"
+                              aria-label="BizPilot AI is typing"
+                            >
+                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
+                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
+                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" />
+                            </span>
+                          )}
+                          {msg.id === "temp-assistant" && streamStopped && (
+                            <p className="pt-2 text-xs text-muted-foreground">Response stopped.</p>
+                          )}
                         </div>
                       )}
 
-                      {!isUser && (
+                      {!isUser && msg.id !== "temp-assistant" && (
                         <div className="mt-2 flex justify-end">
                           <Button
                             variant="ghost"
@@ -390,18 +567,9 @@ function AssistantWorkspace() {
                 );
               })}
 
-              {sendMutation.isPending && (
-                <div className="flex justify-start">
-                  <div className="flex items-center gap-2 rounded-2xl border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    <span>Analyzing your shop data...</span>
-                  </div>
-                </div>
-              )}
-
               {lastFailedPrompt && (
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                  <span>Could not reach the AI assistant. Please try again.</span>
+                  <span>{sendError || "Could not reach the AI assistant. Please try again."}</span>
                   <Button
                     variant="outline"
                     size="sm"
@@ -426,6 +594,7 @@ function AssistantWorkspace() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
+                    if (e.nativeEvent.isComposing) return;
                   e.preventDefault();
                   handleSend();
                 }
@@ -439,12 +608,14 @@ function AssistantWorkspace() {
               type="button"
               size="icon"
               className="h-11 w-11 shrink-0"
-              disabled={!input.trim() || sendMutation.isPending}
-              onClick={() => handleSend()}
-              aria-label="Send message"
+              disabled={!input.trim() && !sendMutation.isPending}
+              onClick={() =>
+                sendMutation.isPending ? activeRequestRef.current?.abort() : handleSend()
+              }
+              aria-label={sendMutation.isPending ? "Stop generating" : "Send message"}
             >
               {sendMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Square className="h-4 w-4 fill-current" />
               ) : (
                 <Send className="h-4 w-4" />
               )}

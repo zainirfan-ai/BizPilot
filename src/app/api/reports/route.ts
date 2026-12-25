@@ -28,8 +28,19 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false }),
   ]);
 
-  if (productsRes.error || ordersRes.error) {
-    console.error("GET /api/reports error:", productsRes.error?.message || ordersRes.error?.message);
+  const queryErrors = [
+    ["products", productsRes.error],
+    ["orders", ordersRes.error],
+  ] as const;
+  for (const [query, error] of queryErrors) {
+    if (error) {
+      console.error(`GET /api/reports ${query} query failed:`, {
+        code: error.code,
+        message: error.message,
+      });
+    }
+  }
+  if (queryErrors.some(([, error]) => error)) {
     return apiError("Failed to generate report", "DB_ERROR", 500);
   }
 

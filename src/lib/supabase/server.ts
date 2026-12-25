@@ -1,13 +1,19 @@
+import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { env, getMissingPublicEnvVars, isSupabaseConfigured } from "@/lib/env";
 
 export async function createClient() {
   const cookieStore = await cookies();
 
+  if (!isSupabaseConfigured) {
+    console.error("Supabase configuration is missing.", { missing: getMissingPublicEnvVars() });
+  }
+
   return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key",
     {
       cookies: {
         getAll() {

@@ -104,6 +104,13 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
   if (error) {
     console.error("DELETE /api/products/[id] error:", error.message);
+    if (error.code === "23503") {
+      return apiError(
+        "This product is linked to order history and could not be removed. The order records were left unchanged.",
+        "PRODUCT_IN_USE",
+        409
+      );
+    }
     return apiError("Failed to delete product", "DB_ERROR", 500);
   }
   if (!data) {

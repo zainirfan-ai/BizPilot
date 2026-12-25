@@ -57,7 +57,7 @@ const GUIDES = [
     icon: Palette,
     title: "6. Themes & Sample Data",
     description:
-      "Switch between Creamy, Midnight, Ocean, Forest, and Rose Sunset anytime from the top bar or Settings. You can also load sample data in Settings to explore immediately.",
+      "Choose from 18 color themes anytime from the top bar or Settings. You can also load sample data in Settings to explore immediately.",
     href: "/settings",
     cta: "Open Settings",
   },

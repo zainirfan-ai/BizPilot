@@ -20,7 +20,10 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("GET /api/customers error:", error.message);
+    console.error("GET /api/customers query failed:", {
+      code: error.code,
+      message: error.message,
+    });
     return apiError("Failed to load customers", "DB_ERROR", 500);
   }
 

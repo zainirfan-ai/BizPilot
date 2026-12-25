@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,6 @@ import { toast } from "sonner";
 import { useProfile } from "@/hooks/use-profile";
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { ApiResponse, OrderStatus } from "@/types/database";
-import { DashboardCharts } from "@/components/dashboard/dashboard-charts";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+const DashboardCharts = dynamic(
+  () => import("@/components/dashboard/dashboard-charts").then((module) => module.DashboardCharts),
+  {
+    loading: () => (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-80 w-full" />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    ),
+  }
+);
+
 interface DashboardData {
   totalRevenue: number;
   ordersThisMonth: number;
@@ -59,6 +71,7 @@ interface DashboardData {
     status: OrderStatus;
     total: number;
     created_at: string;
+    is_demo: boolean;
   }[];
   lowStockProducts: {
     id: string;
@@ -186,7 +199,7 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {isCompletelyEmpty ? (
+      {isCompletelyEmpty && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-primary">
@@ -210,10 +223,10 @@ export default function DashboardPage() {
             </div>
           </CardContent>
         </Card>
-      ) : (
-        <>
-          {/* Stat Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      )}
+
+      {/* Stat Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-xs font-medium uppercase text-muted-foreground">
@@ -275,8 +288,10 @@ export default function DashboardPage() {
                 <p className="font-display text-2xl font-bold">{data.lowStockCount}</p>
               </CardContent>
             </Card>
-          </div>
+      </div>
 
+      {!isCompletelyEmpty && (
+        <>
           {/* Charts */}
           <DashboardCharts
             revenueLast30Days={data.revenueLast30Days}
@@ -323,6 +338,7 @@ export default function DashboardPage() {
                             >
                               #{o.order_number}
                             </Link>
+                            {o.is_demo && <Badge variant="secondary">Demo</Badge>}
                             <p className="text-xs text-muted-foreground">
                               {formatDate(o.created_at)}
                             </p>

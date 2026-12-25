@@ -28,6 +28,7 @@ create table if not exists public.products (
   stock integer not null default 0 check (stock >= 0),
   low_stock_threshold integer not null default 5 check (low_stock_threshold >= 0),
   is_active boolean not null default true,
+  is_demo boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -40,6 +41,7 @@ create table if not exists public.customers (
   email text,
   address text,
   notes text,
+  is_demo boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -51,6 +53,7 @@ create table if not exists public.orders (
   status text not null default 'pending' check (status in ('pending','paid','shipped','delivered','cancelled')),
   total numeric(12,2) not null default 0,
   notes text,
+  is_demo boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -79,6 +82,18 @@ create table if not exists public.chat_messages (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.contact_messages (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.products add column if not exists is_demo boolean not null default false;
+alter table public.customers add column if not exists is_demo boolean not null default false;
+alter table public.orders add column if not exists is_demo boolean not null default false;
+
 -- ============================================================
 -- 2. INDEXES
 -- ============================================================
@@ -91,6 +106,7 @@ create index if not exists idx_order_items_order_id on public.order_items(order_
 create index if not exists idx_chat_conversations_user_id on public.chat_conversations(user_id);
 create index if not exists idx_chat_messages_user_id on public.chat_messages(user_id);
 create index if not exists idx_chat_messages_conv_created on public.chat_messages(conversation_id, created_at);
+create index if not exists idx_contact_messages_created_at on public.contact_messages(created_at);
 
 -- ============================================================
 -- 3. ROW LEVEL SECURITY (RLS)
@@ -103,6 +119,7 @@ alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 alter table public.chat_conversations enable row level security;
 alter table public.chat_messages enable row level security;
+alter table public.contact_messages enable row level security;
 
 -- Profiles policies
 drop policy if exists "profiles_select_own" on public.profiles;
@@ -227,6 +244,7 @@ drop policy if exists "chat_conversations_delete_own" on public.chat_conversatio
 create policy "chat_conversations_delete_own" on public.chat_conversations
   for delete using (user_id = auth.uid());
 
+
 -- Chat messages policies
 drop policy if exists "chat_messages_select_own" on public.chat_messages;
 create policy "chat_messages_select_own" on public.chat_messages
@@ -243,6 +261,13 @@ create policy "chat_messages_update_own" on public.chat_messages
 drop policy if exists "chat_messages_delete_own" on public.chat_messages;
 create policy "chat_messages_delete_own" on public.chat_messages
   for delete using (user_id = auth.uid());
+
+-- Contact messages policies (public contact form insert only)
+drop policy if exists "contact_messages_insert_public" on public.contact_messages;
+create policy "contact_messages_insert_public" on public.contact_messages
+  for insert
+  to anon, authenticated
+  with check (length(trim(name)) >= 2 and length(trim(email)) >= 3 and length(trim(message)) >= 10);
 
 -- ============================================================
 -- 4. TRIGGER: CREATE PROFILE ON SIGNUP
@@ -270,6 +295,14 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+insert into public.profiles (id, full_name, business_name)
+select
+  u.id,
+  coalesce(u.raw_user_meta_data->>'full_name', ''),
+  coalesce(u.raw_user_meta_data->>'business_name', '')
+from auth.users u
+on conflict (id) do nothing;
 
 -- ============================================================
 -- 5. RPC: TRANSACTIONAL ORDER CREATION & CANCELLATION
@@ -386,3 +419,19 @@ begin
   end loop;
 end;
 $$;
+
+-- Explicit API grants; row-level security continues to control authenticated access.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table
+  public.profiles,
+  public.products,
+  public.customers,
+  public.orders,
+  public.order_items,
+  public.chat_conversations,
+  public.chat_messages
+to authenticated;
+grant usage, select on sequence public.orders_order_number_seq to authenticated;
+grant insert on table public.contact_messages to anon, authenticated;
+grant execute on function public.create_order(uuid, text, jsonb) to authenticated;
+grant execute on function public.cancel_order(uuid) to authenticated;

@@ -1,13 +1,13 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, MailCheck } from "lucide-react";
+import { AlertCircle, Loader2, MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { forgotPasswordSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +18,7 @@ type ForgotValues = z.infer<typeof forgotPasswordSchema>;
 
 export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const {
     register,
@@ -29,18 +30,33 @@ export default function ForgotPasswordPage() {
   });
 
   const onSubmit = async (values: ForgotValues) => {
-    const supabase = createClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
-      redirectTo: `${window.location.origin}/settings`,
-    });
-
-    if (error) {
-      toast.error(error.message || "Failed to send reset link");
+    setFormError(null);
+    if (!isSupabaseConfigured) {
+      setFormError("Password reset is temporarily unavailable. Please try again later.");
       return;
     }
+    try {
+      const supabase = createClient();
+      const origin = window.location.origin;
+      const { error } = await supabase.auth.resetPasswordForEmail(values.email.trim(), {
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent("/reset-password")}`,
+      });
 
-    setSent(true);
-    toast.success("Password reset email sent");
+      if (error) {
+        console.error("Password reset request error:", error.message);
+        const msg = error.message.toLowerCase().includes("rate limit")
+          ? "Too many attempts. Please wait a moment and try again."
+          : "Could not send the reset link. Please try again.";
+        setFormError(msg);
+        return;
+      }
+
+      setSent(true);
+      toast.success("Password reset email sent");
+    } catch (err) {
+      console.error("Password reset unexpected error:", err);
+      setFormError("Could not send the reset link. Please try again.");
+    }
   };
 
   if (sent) {
@@ -52,7 +68,7 @@ export default function ForgotPasswordPage() {
           </div>
           <CardTitle className="font-display mt-3 text-2xl">Reset link sent</CardTitle>
           <CardDescription>
-            Check your inbox for a link to reset your password.
+            If an account exists for that email, a reset link has been sent. Check your inbox.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -73,12 +89,22 @@ export default function ForgotPasswordPage() {
         <CardDescription>Enter your email and we will send you a reset link.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          {formError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
               type="email"
+              autoComplete="email"
               placeholder="owner@myshop.com"
               className="h-10"
               {...register("email")}

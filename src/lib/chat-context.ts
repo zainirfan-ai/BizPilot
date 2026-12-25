@@ -14,7 +14,8 @@ export async function buildBusinessSnapshot(
     supabase
       .from("products")
       .select("name, stock, low_stock_threshold, price")
-      .eq("user_id", userId),
+      .eq("user_id", userId)
+      .limit(200),
     supabase.from("customers").select("id", { count: "exact", head: true }).eq("user_id", userId),
     supabase
       .from("orders")
@@ -22,8 +23,27 @@ export async function buildBusinessSnapshot(
         "order_number, status, total, created_at, customer:customers(name), order_items(product_name, quantity, unit_price)"
       )
       .eq("user_id", userId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(200),
   ]);
+
+  const queryErrors = [
+    ["profile", profileRes.error],
+    ["products", productsRes.error],
+    ["customers", customersCountRes.error],
+    ["orders", ordersRes.error],
+  ] as const;
+  for (const [query, error] of queryErrors) {
+    if (error) {
+      console.error(`Chat business snapshot ${query} query failed:`, {
+        code: error.code,
+        message: error.message,
+      });
+    }
+  }
+  if (queryErrors.some(([, error]) => error)) {
+    throw new Error("Failed to load business data for the assistant.");
+  }
 
   const businessName = profileRes.data?.business_name || "My Shop";
   const currency = profileRes.data?.currency || "PKR";

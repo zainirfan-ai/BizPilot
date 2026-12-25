@@ -11,8 +11,9 @@ A full-stack business management web application for small retail shop owners (c
 - **Products & Inventory**: Full CRUD, SKU & category tracking, profit margin calculation, low-stock alerts, server-side search/filter/sort/pagination, and CSV export.
 - **Customers**: Full CRUD, search, customer detail page with order history and total spend, and one-click WhatsApp messaging link.
 - **Orders & Invoicing**: Multi-item order creation with atomic stock deduction, status workflow (`pending`, `paid`, `shipped`, `delivered`, `cancelled`), cancellation with automatic stock restoration, and print-ready invoice view.
-- **AI Business Assistant**: Context-aware chatbot powered by OpenRouter API with persistent conversation history, suggested prompts, and markdown tables.
-- **5 Switchable Themes**: Creamy (default), Midnight (dark), Ocean, Forest, and Rose Sunset — persisted in both `localStorage` and user profile.
+- **AI Business Assistant**: Context-aware chatbot powered by OpenRouter with streaming replies, Markdown, suggested prompts, persistent history, copy, stop, and retry controls.
+- **Public Customer Chat**: A shareable shop catalog and floating chat button that answers from active public product information only.
+- **19 Switchable Themes**: 19 accessible color palettes, including Light, Creamy, Mint, Lavender, Dark, Noir, Midnight, Forest, Rose Sunset, Slate, Sage, Cherry, Coral, Sand, Amber, Arctic, Berry, Plum, and Cobalt — persisted in `localStorage` and user profile.
 
 ## Tech Stack
 - **Framework**: Next.js (App Router, TypeScript strict)
@@ -50,12 +51,13 @@ Browser (Next.js Client + React Query)
 2. **Create Supabase Project & Run Schema**
    - Create a free project at [supabase.com](https://supabase.com).
    - Open the **SQL Editor** and run the contents of `supabase/schema.sql`.
+   - Run the SQL files in `supabase/migrations/` in date order. In particular, `20261223_authenticated_app_access.sql` grants the signed-in API role access while keeping the existing per-user RLS policies, `20261225_demo_data.sql` adds safely removable demo records, and `20261225_public_shop_chat.sql` adds a narrowly scoped public catalog RPC without creating or replacing tables.
 3. **Configure Environment Variables**
    ```bash
    cp .env.example .env.local
    ```
    Fill in your Supabase URL, anon key, and OpenRouter API key.
-   > **Free OpenRouter Models**: Free models on OpenRouter change frequently. Check the current free model list at [openrouter.ai/models?max_price=0](https://openrouter.ai/models?max_price=0) and set `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODEL` in `.env.local` (never hardcode model names in source files).
+   > Set `OPENROUTER_API_KEY` to a valid OpenRouter key. `OPENROUTER_MODEL` is optional and defaults to `openai/gpt-4o-mini`.
 4. **Run Development Server**
    ```bash
    npm run dev
@@ -67,28 +69,30 @@ Browser (Next.js Client + React Query)
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project Settings → API | Public |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Project Settings → API | Public |
-| `OPENROUTER_API_KEY` | OpenRouter Keys Dashboard | **Secret (Server only)** |
-| `OPENROUTER_MODEL` | OpenRouter Models (`:free`) | Server only |
-| `OPENROUTER_FALLBACK_MODEL` | OpenRouter Models (`:free`) | Server only |
-| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` or Vercel URL | Public |
-| `NEXT_PUBLIC_APP_NAME` | `BizPilot` | Public |
+| `NEXT_PUBLIC_SITE_URL` | Canonical site origin, e.g. the production Vercel URL | Public |
+| `NEXT_PUBLIC_APP_URL` | Optional legacy fallback for the site URL | Public |
+| `OPENROUTER_API_KEY` | OpenRouter Keys Dashboard | **Server-only secret; never use `NEXT_PUBLIC_`** |
+| `OPENROUTER_MODEL` | OpenRouter model ID; optional (defaults to `openai/gpt-4o-mini`) | Server only |
+
+`NEXT_PUBLIC_APP_URL` is an optional legacy fallback; prefer `NEXT_PUBLIC_SITE_URL`. Vercel supplies `VERCEL_URL`, `VERCEL_BRANCH_URL`, and `NODE_ENV` automatically, so do not add those yourself. `SUPABASE_SERVICE_ROLE_KEY` is not used by this app and should not be configured.
 
 ## Deployment (Vercel)
 1. Push this repository to GitHub.
 2. Import the repository in Vercel (Framework: Next.js).
-3. Add all environment variables from `.env.example` in Vercel Project Settings.
-4. Deploy, then update `NEXT_PUBLIC_APP_URL` and Supabase Auth Redirect URLs to your live Vercel domain.
+3. Apply the dated SQL migrations in `supabase/migrations/`, then add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` in Vercel Project Settings. Add `OPENROUTER_API_KEY` as a server-only secret; `OPENROUTER_MODEL` is optional. Do not add a Supabase service-role key.
+4. Set `NEXT_PUBLIC_SITE_URL` to your production origin before deploying, then add `/auth/callback` to the Supabase Auth redirect allowlist.
 
 ## Screenshots
 _Screenshots can be captured from the live deployment._
 
 ## Teacher Demo Script (3 Minutes)
-1. **Sign up & Theme**: Open the landing page, click **Get started**, create an account, and switch the top-bar palette between **Creamy**, **Midnight**, **Ocean**, **Forest**, and **Rose Sunset**.
-2. **Load Sample Data / Add Product**: Go to **Settings → Load sample data** (or add a product in **Products**), then test search, category filter, and CSV export.
+1. **Sign up & Theme**: Open the landing page, click **Get started**, create an account, and choose any of the 19 palettes from the top-bar theme menu.
+2. **Load Sample Data / Add Product**: Go to **Settings → Load demo data** (or add a product in **Products**), then test search, category filter, and CSV export. Demo records can be removed from Settings.
 3. **Create & Cancel an Order**: Open **Orders → New order**, pick a customer and products, click **Create order** (stock decreases automatically), then view the printable invoice or cancel to verify stock restoration.
 4. **Live Dashboard**: Open **Dashboard** to inspect total revenue, 30-day revenue area chart, top 5 products bar chart, and quick-restock a low-stock item.
-5. **AI Business Assistant**: Open **AI Assistant**, click **"What sold best this month?"** or **"Which products are low on stock?"**, refresh the page to confirm chat history persists, and copy a generated WhatsApp message.
+5. **AI & Customer Chat**: Open **AI Assistant** to try streaming replies and chat history. In **Settings → Customer chat**, preview or copy the public shop link and ask the customer assistant about active products.
 
 ## Troubleshooting
 - **AI Assistant returns 503 or model error**: Verify `OPENROUTER_API_KEY` and check that `OPENROUTER_MODEL` is still active on OpenRouter.
+- **Public customer chat is unavailable**: Apply `20261225_public_shop_chat.sql` and verify the Supabase anon key is configured; the public chat never uses a service-role key.
 - **Auth redirects to `/login` after signup**: If email confirmation is enabled in Supabase, check your inbox or disable "Confirm email" in Supabase Authentication → Providers → Email for local testing.

@@ -23,7 +23,10 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("GET /api/products error:", error.message);
+    console.error("GET /api/products query failed:", {
+      code: error.code,
+      message: error.message,
+    });
     return apiError("Failed to load products", "DB_ERROR", 500);
   }
 

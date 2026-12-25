@@ -157,7 +157,7 @@ export default function NewOrderPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Customer</CardTitle>
-          <CardDescription>Optional — leave as Walk-in customer or select one.</CardDescription>
+          <CardDescription>Optional ,  leave as Walk-in customer or select one.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -231,7 +231,7 @@ export default function NewOrderPage() {
                     <SelectContent>
                       {activeProducts.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
-                          {p.name} — {formatCurrency(p.price, currency)} ({p.stock} left)
+                          {p.name} ,  {formatCurrency(p.price, currency)} ({p.stock} left)
                         </SelectItem>
                       ))}
                     </SelectContent>

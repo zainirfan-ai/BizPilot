@@ -1,4 +1,26 @@
-export type ThemeId = "creamy" | "midnight" | "ocean" | "forest" | "rose-sunset";
+export const THEME_IDS = [
+  "creamy",
+  "midnight",
+  "ocean",
+  "forest",
+  "rose-sunset",
+  "lavender",
+  "slate",
+  "noir",
+  "mint",
+  "sage",
+  "cherry",
+  "coral",
+  "sand",
+  "amber",
+  "arctic",
+  "berry",
+  "plum",
+  "cobalt",
+  "deep-midnight",
+] as const;
+
+export type ThemeId = (typeof THEME_IDS)[number];
 
 export type CurrencyCode = "PKR" | "USD" | "EUR" | "GBP" | "AED" | "SAR";
 
@@ -25,6 +47,7 @@ export interface Product {
   stock: number;
   low_stock_threshold: number;
   is_active: boolean;
+  is_demo: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -37,6 +60,7 @@ export interface Customer {
   email: string | null;
   address: string | null;
   notes: string | null;
+  is_demo: boolean;
   created_at: string;
 }
 
@@ -48,6 +72,7 @@ export interface Order {
   status: OrderStatus;
   total: number;
   notes: string | null;
+  is_demo: boolean;
   created_at: string;
   customer?: Pick<Customer, "id" | "name" | "phone" | "email"> | null;
   order_items?: OrderItem[];

@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Loader2, ShieldAlert, Sparkles, Wand2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2, ShieldAlert, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { useProfile } from "@/hooks/use-profile";
 import { generateStrongPassword } from "@/lib/password";
 import { useTheme } from "@/components/providers";
 import { CURRENCIES } from "@/lib/format";
@@ -56,18 +57,31 @@ export default function SettingsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { theme, setTheme } = useTheme();
+  const { profile, isLoading } = useProfile();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [confirmWord, setConfirmWord] = useState("");
   const [deletingData, setDeletingData] = useState(false);
-  const [seeding, setSeeding] = useState(false);
+  const [demoAction, setDemoAction] = useState<"load" | "remove" | null>(null);
+  const [publicChatUrl, setPublicChatUrl] = useState("");
 
-  const { data: profile, isLoading } = useQuery<Profile>({
-    queryKey: ["profile"],
+  useEffect(() => {
+    if (profile?.id) {
+      setPublicChatUrl(`${window.location.origin}/chat/${profile.id}`);
+    }
+  }, [profile?.id]);
+
+  const {
+    data: demoStatus,
+    isLoading: checkingDemoStatus,
+    isError: demoStatusError,
+    refetch: refetchDemoStatus,
+  } = useQuery<{ hasDemoData: boolean }>({
+    queryKey: ["demo-data"],
     queryFn: async () => {
-      const res = await fetch("/api/profile");
-      const json = (await res.json()) as ApiResponse<Profile>;
+      const res = await fetch("/api/seed");
+      const json = (await res.json()) as ApiResponse<{ hasDemoData: boolean }>;
       if (!res.ok || !json.data) {
-        throw new Error(json.error?.message || "Failed to load profile");
+        throw new Error(json.error?.message || "Failed to check demo data");
       }
       return json.data;
     },
@@ -143,24 +157,36 @@ export default function SettingsPage() {
     passwordForm.reset();
   };
 
-  const handleLoadSampleData = async () => {
-    setSeeding(true);
+  const handleDemoData = async (action: "load" | "remove") => {
+    setDemoAction(action);
     try {
-      const res = await fetch("/api/seed", { method: "POST" });
-      const json = (await res.json()) as ApiResponse<{ seeded: boolean; message: string }>;
+      const res = await fetch("/api/seed", {
+        method: action === "load" ? "POST" : "DELETE",
+      });
+      const json = (await res.json()) as ApiResponse<
+        { seeded: boolean; message: string } | { removed: boolean }
+      >;
       if (!res.ok || !json.data) {
-        throw new Error(json.error?.message || "Failed to load sample data");
+        throw new Error(json.error?.message || `Failed to ${action} demo data`);
       }
-      if (json.data.seeded) {
-        toast.success(json.data.message);
-        void queryClient.invalidateQueries();
+      if (action === "load" && "seeded" in json.data) {
+        if (json.data.seeded) {
+          toast.success(json.data.message);
+        } else {
+          toast.info(json.data.message);
+        }
       } else {
-        toast.info(json.data.message);
+        toast.success("Demo data removed");
       }
+      await Promise.all(
+        ["demo-data", "products", "customers", "orders", "dashboard", "reports"].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey: [queryKey] })
+        )
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load sample data");
+      toast.error(err instanceof Error ? err.message : `Failed to ${action} demo data`);
     } finally {
-      setSeeding(false);
+      setDemoAction(null);
     }
   };
 
@@ -186,6 +212,15 @@ export default function SettingsPage() {
       toast.error(err instanceof Error ? err.message : "Failed to clear data");
     } finally {
       setDeletingData(false);
+    }
+  };
+
+  const handleCopyPublicChatLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicChatUrl);
+      toast.success("Customer chat link copied");
+    } catch {
+      toast.error("Could not copy the customer chat link");
     }
   };
 
@@ -292,24 +327,87 @@ export default function SettingsPage() {
 
           <Card className="mt-6">
             <CardHeader>
+              <CardTitle>Customer chat</CardTitle>
+              <CardDescription>
+                Share a public page where customers can browse active products and ask questions
+                about your shop.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Input
+                readOnly
+                aria-label="Public customer chat link"
+                value={publicChatUrl}
+                placeholder="Loading your shop link..."
+                className="h-10"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={!publicChatUrl}
+                  render={
+                    <a href={publicChatUrl || undefined} target="_blank" rel="noreferrer" />
+                  }
+                >
+                  <ExternalLink className="mr-2 h-4 w-4" />
+                  Preview page
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!publicChatUrl}
+                  onClick={() => void handleCopyPublicChatLink()}
+                >
+                  <Copy className="mr-2 h-4 w-4" />
+                  Copy link
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="mt-6">
+            <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-primary" />
-                Demo &amp; Sample Data
+                Demo data
               </CardTitle>
               <CardDescription>
-                Populate your shop with sample products, customers, and orders to test the dashboard
-                and AI assistant. Only runs if you have no products yet.
+                Add three clearly marked sample products, customers, and orders for your account.
+                Your real data is kept separate, and you can remove the demo records at any time.
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {demoStatusError && (
+                <div className="mb-3 flex items-center gap-3 text-sm text-destructive">
+                  <span>Could not check your demo data.</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refetchDemoStatus()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
               <Button
                 variant="outline"
-                disabled={seeding}
-                onClick={() => void handleLoadSampleData()}
+                disabled={checkingDemoStatus || demoAction !== null || !demoStatus}
+                onClick={() => void handleDemoData("load")}
               >
-                {seeding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Load sample data
+                {demoAction === "load" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {checkingDemoStatus ? "Checking demo data..." : "Load demo data"}
               </Button>
+              {demoStatus?.hasDemoData && (
+                <Button
+                  variant="destructive"
+                  className="ml-2"
+                  disabled={demoAction !== null}
+                  onClick={() => void handleDemoData("remove")}
+                >
+                  {demoAction === "remove" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Remove demo data
+                </Button>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

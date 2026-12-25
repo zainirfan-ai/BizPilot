@@ -1,4 +1,5 @@
-import { Suspense } from "react";
+﻿import { cache, Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -6,13 +7,22 @@ import {
   Package,
   Palette,
   ShoppingCart,
-  Store,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+import { pageMetadata, serializeJsonLd, SITE_URL } from "@/lib/seo";
+import { PublicHeader } from "@/components/layout/public-header";
+import { PublicFooter } from "@/components/layout/public-footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export const metadata: Metadata = pageMetadata({
+  title: "BizPilot: AI Business Assistant for Small Shops",
+  description:
+    "Manage inventory, customers, orders, and get practical AI insights for your retail shop with BizPilot.",
+  path: "/",
+  absoluteTitle: true,
+});
 
 const FEATURES = [
   {
@@ -41,9 +51,9 @@ const FEATURES = [
   },
   {
     icon: Palette,
-    title: "5 Curated Themes",
+    title: "18 Curated Themes",
     description:
-      "Switch instantly between Creamy, Midnight, Ocean, Forest, and Rose Sunset with saved preferences.",
+      "Personalize your workspace with 18 curated color themes and saved preferences.",
   },
 ];
 
@@ -93,7 +103,7 @@ const FAQS = [
   },
   {
     q: "How does the AI Assistant know my numbers?",
-    a: "On every question, our server builds a compact, privacy-safe summary of your real revenue, top products, low stock, and recent orders—never exposing customer emails or phone numbers.",
+    a: "On every question, our server builds a compact, privacy-safe summary of your real revenue, top products, low stock, and recent orders, never exposing customer emails or phone numbers.",
   },
   {
     q: "Can I try it without entering products one by one?",
@@ -101,7 +111,7 @@ const FAQS = [
   },
 ];
 
-async function getIsAuthenticated(): Promise<boolean> {
+const getIsAuthenticated = cache(async (): Promise<boolean> => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return false;
   }
@@ -114,31 +124,11 @@ async function getIsAuthenticated(): Promise<boolean> {
   } catch {
     return false;
   }
-}
+});
 
-async function HeaderAuthActions() {
+async function HeaderWithAuth() {
   const isLoggedIn = await getIsAuthenticated();
-
-  if (isLoggedIn) {
-    return (
-      <Link href="/dashboard">
-        <Button className="h-10">Open dashboard</Button>
-      </Link>
-    );
-  }
-
-  return (
-    <>
-      <Link href="/login">
-        <Button variant="ghost" className="h-10">
-          Log in
-        </Button>
-      </Link>
-      <Link href="/signup">
-        <Button className="h-10">Get started</Button>
-      </Link>
-    </>
-  );
+  return <PublicHeader isLoggedIn={isLoggedIn} />;
 }
 
 async function HeroAuthActions() {
@@ -172,33 +162,62 @@ async function HeroAuthActions() {
   );
 }
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "BizPilot",
+      url: SITE_URL,
+      description: "Business management software for independent retail shops.",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: "BizPilot",
+      url: SITE_URL,
+      inLanguage: "en",
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE_URL}/#software`,
+      name: "BizPilot",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: SITE_URL,
+      description:
+        "Manage retail inventory, customers, orders, reports, and AI-powered business insights.",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+        url: `${SITE_URL}/pricing`,
+      },
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQS.map((item) => ({
+        "@type": "Question",
+        name: item.q,
+        acceptedAnswer: { "@type": "Answer", text: item.a },
+      })),
+    },
+  ],
+};
+
 export default function LandingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Store className="h-5 w-5" />
-            </div>
-            <span className="font-display text-xl font-bold">BizPilot</span>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <ThemeSwitcher persistToDb={false} />
-            <Suspense
-              fallback={
-                <Link href="/signup">
-                  <Button className="h-10">Get started</Button>
-                </Link>
-              }
-            >
-              <HeaderAuthActions />
-            </Suspense>
-          </div>
-        </div>
-      </header>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
+      />
+      <Suspense fallback={<PublicHeader />}>
+        <HeaderWithAuth />
+      </Suspense>
 
       {/* Hero */}
       <section className="mx-auto max-w-6xl px-4 py-16 text-center md:px-6 md:py-24">
@@ -237,7 +256,7 @@ export default function LandingPage() {
           <div className="mb-10 text-center">
             <h2 className="font-display text-3xl font-bold">Everything your shop needs</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              No spreadsheets, no guesswork — every number backed by your live database.
+              No spreadsheets, no guesswork. Every number is backed by your live database.
             </p>
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -326,19 +345,15 @@ export default function LandingPage() {
               </Card>
             ))}
           </div>
+          <div className="mt-8 text-center">
+            <Link href="/faq" className="text-sm font-medium text-primary hover:underline">
+              See all frequently asked questions
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="mt-auto border-t border-border bg-card py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-sm text-muted-foreground sm:flex-row md:px-6">
-          <div className="flex items-center gap-2 font-medium text-foreground">
-            <Store className="h-4 w-4 text-primary" />
-            <span>BizPilot</span>
-          </div>
-          <p>Built with Next.js, Supabase, Tailwind CSS, and OpenRouter.</p>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

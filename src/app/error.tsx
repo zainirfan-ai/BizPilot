@@ -1,10 +1,11 @@
-"use client";
+﻿"use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export default function GlobalError({
+export default function Error({
   error,
   reset,
 }: {
@@ -22,11 +23,14 @@ export default function GlobalError({
       </div>
       <h2 className="font-display mt-5 text-2xl font-bold">Something went wrong</h2>
       <p className="mt-2 max-w-md text-sm text-muted-foreground">
-        An unexpected error occurred. Please try again.
+        An unexpected error occurred. Please try again, or go back to the home page.
       </p>
-      <Button onClick={reset} className="mt-6">
-        Try again
-      </Button>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <Button onClick={reset}>Try again</Button>
+        <Link href="/">
+          <Button variant="outline">Go home</Button>
+        </Link>
+      </div>
     </div>
   );
 }

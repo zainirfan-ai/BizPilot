@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Store } from "lucide-react";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+import { PublicFooter } from "@/components/layout/public-footer";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -17,6 +23,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <main className="flex flex-1 items-center justify-center px-4 py-8">
         <div className="w-full max-w-md">{children}</div>
       </main>
+      <PublicFooter />
     </div>
   );
 }

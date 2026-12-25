@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -97,10 +97,12 @@ export default function ProductsPage() {
       }
       return json.data;
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success("Product deleted");
-      void queryClient.invalidateQueries({ queryKey: ["products"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       setDeletingProduct(null);
     },
     onError: (err: Error) => {
@@ -246,7 +248,7 @@ export default function ProductsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="newest">Newest first</SelectItem>
-              <SelectItem value="name">Name (A–Z)</SelectItem>
+              <SelectItem value="name">Name (A-Z)</SelectItem>
               <SelectItem value="price_asc">Price (Low to High)</SelectItem>
               <SelectItem value="price_desc">Price (High to Low)</SelectItem>
               <SelectItem value="stock_asc">Stock (Lowest first)</SelectItem>
@@ -282,19 +284,34 @@ export default function ProductsPage() {
             <h3 className="font-display mt-4 text-lg font-semibold">No products found</h3>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
               {q || category !== "all" || stock !== "all"
-                ? "Try adjusting your search or filter criteria."
+                ? "No products match these filters. Clear them to see your inventory."
                 : "Add your first product to start tracking inventory and recording orders."}
             </p>
-            <Button
-              className="mt-5"
-              onClick={() => {
-                setEditingProduct(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add your first product
-            </Button>
+            {q || category !== "all" || stock !== "all" ? (
+              <Button
+                variant="outline"
+                className="mt-5"
+                onClick={() => {
+                  setQ("");
+                  setCategory("all");
+                  setStock("all");
+                  setPage(1);
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Button
+                className="mt-5"
+                onClick={() => {
+                  setEditingProduct(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add your first product
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -318,18 +335,21 @@ export default function ProductsPage() {
                   return (
                     <TableRow key={p.id}>
                       <TableCell>
-                        <Link
-                          href={`/products/${p.id}`}
-                          className="font-medium text-foreground hover:text-primary hover:underline"
-                        >
-                          {p.name}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/products/${p.id}`}
+                            className="font-medium text-foreground hover:text-primary hover:underline"
+                          >
+                            {p.name}
+                          </Link>
+                          {p.is_demo && <Badge variant="secondary">Demo</Badge>}
+                        </div>
                         {p.sku && (
                           <p className="text-xs text-muted-foreground">SKU: {p.sku}</p>
                         )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {p.category || "—"}
+                        {p.category || "Uncategorized"}
                       </TableCell>
                       <TableCell className="text-right font-medium">
                         {formatCurrency(p.price, currency)}
@@ -378,14 +398,17 @@ export default function ProductsPage() {
                   <CardContent className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <Link
-                          href={`/products/${p.id}`}
-                          className="font-semibold text-foreground hover:text-primary hover:underline"
-                        >
-                          {p.name}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/products/${p.id}`}
+                            className="font-semibold text-foreground hover:text-primary hover:underline"
+                          >
+                            {p.name}
+                          </Link>
+                          {p.is_demo && <Badge variant="secondary">Demo</Badge>}
+                        </div>
                         <p className="text-xs text-muted-foreground">
-                          {p.category || "Uncategorized"} {p.sku ? `• ${p.sku}` : ""}
+                          {p.category || "Uncategorized"} {p.sku ? `- ${p.sku}` : ""}
                         </p>
                       </div>
                       {renderStockBadge(p)}

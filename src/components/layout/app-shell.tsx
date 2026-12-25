@@ -22,7 +22,9 @@ import {
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/components/providers";
+import { InitialProfileContext } from "@/hooks/use-profile";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+import { SiteBreadcrumbs } from "@/components/layout/site-breadcrumbs";
 import { isValidTheme } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/types/database";
@@ -31,6 +33,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -144,7 +147,7 @@ export function AppShell({ userEmail, initialProfile, children }: AppShellProps)
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-          <Link href="/dashboard" className="flex items-center gap-2.5 overflow-hidden">
+          <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Store className="h-5 w-5" />
             </div>
@@ -239,12 +242,14 @@ export function AppShell({ userEmail, initialProfile, children }: AppShellProps)
                 </span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">{displayName}</p>
-                    <p className="truncate text-xs text-muted-foreground">{userEmail}</p>
-                  </div>
-                </DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="flex flex-col space-y-1">
+                      <p className="text-sm font-medium leading-none">{displayName}</p>
+                      <p className="truncate text-xs text-muted-foreground">{userEmail}</p>
+                    </div>
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="cursor-pointer"
@@ -266,7 +271,12 @@ export function AppShell({ userEmail, initialProfile, children }: AppShellProps)
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <SiteBreadcrumbs />
+        <main className="flex-1 p-4 md:p-6">
+          <InitialProfileContext.Provider value={initialProfile}>
+            {children}
+          </InitialProfileContext.Provider>
+        </main>
       </div>
     </div>
   );
