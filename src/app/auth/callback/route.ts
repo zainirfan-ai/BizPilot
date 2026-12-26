@@ -73,7 +73,10 @@ export async function GET(request: Request) {
       }
       console.error("Auth callback exchange error:", error.message);
     } catch (err) {
-      console.error("Auth callback unexpected error:", err);
+      console.error(
+        "Auth callback unexpected error:",
+        err instanceof Error ? err.name : "Unknown error"
+      );
     }
   }
 

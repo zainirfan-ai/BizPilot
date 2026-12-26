@@ -12,8 +12,17 @@ const contactSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const limit = checkRateLimit(`contact:${ip}`, 5, 60_000);
+  const ip = request.headers.get("x-real-ip")?.trim() || "unknown";
+  let limit: Awaited<ReturnType<typeof checkRateLimit>>;
+  try {
+    limit = await checkRateLimit(`contact:${ip}`, 5, 60_000);
+  } catch (err) {
+    console.error(
+      "POST /api/contact rate limit check failed:",
+      err instanceof Error ? err.name : "Unknown error"
+    );
+    return apiError("Request protection is temporarily unavailable.", "RATE_LIMIT_UNAVAILABLE", 503);
+  }
   if (!limit.allowed) {
     return apiError("Too many messages. Please wait a minute and try again.", "RATE_LIMITED", 429);
   }
@@ -55,7 +64,10 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ ok: true });
   } catch (err) {
-    console.error("Contact form unexpected error:", err);
+    console.error(
+      "Contact form unexpected error:",
+      err instanceof Error ? err.name : "Unknown error"
+    );
     return apiError("Could not send your message right now. Please try again later.", "SERVER_ERROR", 500);
   }
 }

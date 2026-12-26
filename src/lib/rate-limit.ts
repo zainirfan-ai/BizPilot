@@ -1,34 +1,46 @@
-interface RateLimitEntry {
-  count: number;
-  resetAt: number;
-}
+import "server-only";
+import { createHash } from "node:crypto";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
-const store = new Map<string, RateLimitEntry>();
+const limiters = new Map<string, Ratelimit>();
+let redis: Redis | undefined;
 
-/**
- * Simple in-memory per-user sliding-window rate limiter.
- * Note: For multi-instance production deployments, replace with Redis.
- */
-export function checkRateLimit(
+export async function checkRateLimit(
   key: string,
   limit = 20,
   windowMs = 60_000
-): { allowed: boolean; retryAfterSeconds: number } {
-  const now = Date.now();
-  const entry = store.get(key);
-
-  if (!entry || now > entry.resetAt) {
-    store.set(key, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, retryAfterSeconds: 0 };
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) {
+    throw new Error("Upstash rate limiting is not configured");
   }
 
-  if (entry.count >= limit) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
-    };
+  if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(windowMs) || windowMs < 1) {
+    throw new RangeError("Rate limit and window must be positive safe integers");
   }
 
-  entry.count += 1;
-  return { allowed: true, retryAfterSeconds: 0 };
+  redis ??= new Redis({ url, token });
+  const limiterKey = `${limit}:${windowMs}`;
+  let limiter = limiters.get(limiterKey);
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(limit, `${windowMs} ms`),
+      prefix: `bizpilot:${limiterKey}`,
+      ephemeralCache: false,
+      timeout: 0,
+    });
+    limiters.set(limiterKey, limiter);
+  }
+
+  const identifier = createHash("sha256").update(key).digest("hex");
+  const result = await limiter.limit(identifier);
+  return {
+    allowed: result.success,
+    retryAfterSeconds: result.success
+      ? 0
+      : Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)),
+  };
 }

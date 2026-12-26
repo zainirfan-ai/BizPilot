@@ -2,6 +2,67 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+.public-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.public-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.public-card-hover {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.public-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in oklch, var(--primary) 38%, var(--border));
+  box-shadow: 0 16px 36px -24px color-mix(in oklch, var(--foreground) 28%, transparent);
+}
+
+.public-faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms ease;
+}
+
+.public-faq-panel > div {
+  overflow: hidden;
+}
+
+.public-faq-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-reveal,
+  .public-reveal-visible,
+  .public-card-hover,
+  .public-card-hover:hover,
+  .public-faq-panel,
+  .public-faq-panel[data-open="true"] {
+    transform: none;
+    transition-duration: 0.01ms;
+  }
+
+  .public-reveal,
+  .public-reveal-visible {
+    opacity: 1;
+  }
+}
+
 @custom-variant dark (&:where([data-theme="midnight"], [data-theme="midnight"] *, [data-theme="noir"], [data-theme="noir"] *, [data-theme="deep-midnight"], [data-theme="deep-midnight"] *));
 
 @theme inline {

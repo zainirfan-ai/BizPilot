@@ -22,7 +22,7 @@ A full-stack business management web application for small retail shop owners (c
 - **AI**: OpenRouter API (server-side route handler only)
 - **Validation & Forms**: Zod + React Hook Form
 - **Charts & Client State**: Recharts + TanStack Query
-- **Deployment**: Vercel
+- **Deployment**: Vercel + Upstash Redis for shared API rate limiting
 
 ## Architecture Overview
 ```
@@ -51,13 +51,14 @@ Browser (Next.js Client + React Query)
 2. **Create Supabase Project & Run Schema**
    - Create a free project at [supabase.com](https://supabase.com).
    - Open the **SQL Editor** and run the contents of `supabase/schema.sql`.
-   - Run the SQL files in `supabase/migrations/` in date order. In particular, `20261223_authenticated_app_access.sql` grants the signed-in API role access while keeping the existing per-user RLS policies, `20261225_demo_data.sql` adds safely removable demo records, and `20261225_public_shop_chat.sql` adds a narrowly scoped public catalog RPC without creating or replacing tables.
+   - Run the SQL files in `supabase/migrations/` in date order. In particular, `20261223_authenticated_app_access.sql` grants the signed-in API role access while keeping the existing per-user RLS policies, `20261225_demo_data.sql` adds safely removable demo records, `20261225_public_shop_chat.sql` adds a narrowly scoped public catalog RPC, and `20261226_product_listing_performance.sql` adds a product-listing RPC and index. These migrations do not drop or recreate tables.
 3. **Configure Environment Variables**
    ```bash
    cp .env.example .env.local
    ```
    Fill in your Supabase URL, anon key, and OpenRouter API key.
    > Set `OPENROUTER_API_KEY` to a valid OpenRouter key. `OPENROUTER_MODEL` is optional and defaults to `openai/gpt-4o-mini`.
+   Configure the Upstash Redis REST URL and token too; rate-limited API routes fail closed with `503` if the shared store is unavailable.
 4. **Run Development Server**
    ```bash
    npm run dev
@@ -73,13 +74,15 @@ Browser (Next.js Client + React Query)
 | `NEXT_PUBLIC_APP_URL` | Optional legacy fallback for the site URL | Public |
 | `OPENROUTER_API_KEY` | OpenRouter Keys Dashboard | **Server-only secret; never use `NEXT_PUBLIC_`** |
 | `OPENROUTER_MODEL` | OpenRouter model ID; optional (defaults to `openai/gpt-4o-mini`) | Server only |
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST API | Server only |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST API | **Server-only secret; never use `NEXT_PUBLIC_`** |
 
 `NEXT_PUBLIC_APP_URL` is an optional legacy fallback; prefer `NEXT_PUBLIC_SITE_URL`. Vercel supplies `VERCEL_URL`, `VERCEL_BRANCH_URL`, and `NODE_ENV` automatically, so do not add those yourself. `SUPABASE_SERVICE_ROLE_KEY` is not used by this app and should not be configured.
 
 ## Deployment (Vercel)
 1. Push this repository to GitHub.
 2. Import the repository in Vercel (Framework: Next.js).
-3. Apply the dated SQL migrations in `supabase/migrations/`, then add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` in Vercel Project Settings. Add `OPENROUTER_API_KEY` as a server-only secret; `OPENROUTER_MODEL` is optional. Do not add a Supabase service-role key.
+3. Apply the dated SQL migrations in `supabase/migrations/` (including `20261226_product_listing_performance.sql`), then add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` in Vercel Project Settings. Add `OPENROUTER_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` as server-only environment variables; `OPENROUTER_MODEL` is optional. Do not add a Supabase service-role key.
 4. Set `NEXT_PUBLIC_SITE_URL` to your production origin before deploying, then add `/auth/callback` to the Supabase Auth redirect allowlist.
 
 ## Screenshots

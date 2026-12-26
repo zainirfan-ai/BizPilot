@@ -22,11 +22,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const clientIp =
-    request.headers.get("x-real-ip")?.trim() ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
-  const limit = checkRateLimit(`public-shop-chat:${clientIp}`, 10, 60_000);
+  const clientIp = request.headers.get("x-real-ip")?.trim() || "unknown";
+  let limit: Awaited<ReturnType<typeof checkRateLimit>>;
+  try {
+    limit = await checkRateLimit(`public-shop-chat:${clientIp}`, 10, 60_000);
+  } catch (err) {
+    console.error(
+      "POST /api/public-chat rate limit check failed:",
+      err instanceof Error ? err.name : "Unknown error"
+    );
+    return apiError("Request protection is temporarily unavailable.", "RATE_LIMIT_UNAVAILABLE", 503);
+  }
   if (!limit.allowed) {
     return apiError(
       `You're sending messages too quickly. Please try again in ${limit.retryAfterSeconds} seconds.`,

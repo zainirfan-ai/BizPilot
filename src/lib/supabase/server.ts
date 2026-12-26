@@ -58,7 +58,7 @@ export async function requireUser() {
 
     return { user, supabase, errorResponse: null };
   } catch (err) {
-    console.error("requireUser error:", err);
+    console.error("requireUser error:", err instanceof Error ? err.name : "Unknown error");
     return {
       user: null,
       supabase,

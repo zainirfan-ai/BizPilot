@@ -1,16 +1,53 @@
-import { Suspense } from "react";
+import { cache } from "react";
+import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Card } from "@/components/ui/card";
 import { PublicShopCatalog } from "@/components/public-shop-chat";
 import { getPublicShop } from "@/lib/public-shop";
+import { pageMetadata } from "@/lib/seo";
+
+const getCachedPublicShop = cache(getPublicShop);
+
+export const instant = false;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ shopId: string }>;
+}): Promise<Metadata> {
+  await connection();
+  const { shopId } = await params;
+  if (!z.string().uuid().safeParse(shopId).success) {
+    return { title: "Customer Chat | BizPilot", robots: { index: false, follow: false } };
+  }
+
+  try {
+    const shop = await getCachedPublicShop(shopId);
+    if (!shop) {
+      return { title: "Shop Not Found | BizPilot", robots: { index: false, follow: false } };
+    }
+
+    return pageMetadata({
+      title: `${shop.businessName} Customer Chat`,
+      description: `Browse products and ask questions about ${shop.businessName}.`,
+      path: `/chat/${shopId}`,
+    });
+  } catch {
+    return {
+      title: "Customer Chat | BizPilot",
+      description: "Browse a shop's public catalog and ask product questions.",
+    };
+  }
+}
 
 async function ShopChatPageContent({ shopId }: { shopId: string }) {
   if (!z.string().uuid().safeParse(shopId).success) notFound();
 
   let shop;
   try {
-    shop = await getPublicShop(shopId);
+    shop = await getCachedPublicShop(shopId);
   } catch (err) {
     console.error(
       "GET /chat/[shopId] shop lookup failed:",
@@ -30,26 +67,12 @@ async function ShopChatPageContent({ shopId }: { shopId: string }) {
   return <PublicShopCatalog shop={shop} />;
 }
 
-function ShopChatLoading() {
-  return (
-    <div className="mx-auto mt-16 max-w-lg px-4">
-      <Card className="space-y-3 p-8">
-        <div className="h-6 w-1/2 animate-pulse rounded bg-muted" />
-        <div className="h-4 w-full animate-pulse rounded bg-muted" />
-        <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
-      </Card>
-    </div>
-  );
-}
-
-export default function ShopChatPage({
+export default async function ShopChatPage({
   params,
 }: {
   params: Promise<{ shopId: string }>;
 }) {
-  return (
-    <Suspense fallback={<ShopChatLoading />}>
-      {params.then(({ shopId }) => <ShopChatPageContent shopId={shopId} />)}
-    </Suspense>
-  );
+  await connection();
+  const { shopId } = await params;
+  return <ShopChatPageContent shopId={shopId} />;
 }

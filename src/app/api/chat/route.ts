@@ -10,7 +10,16 @@ export async function POST(request: NextRequest) {
   const { user, supabase, errorResponse } = await requireUser();
   if (errorResponse || !user) return errorResponse!;
 
-  const limit = checkRateLimit(user.id, 20, 60_000);
+  let limit: Awaited<ReturnType<typeof checkRateLimit>>;
+  try {
+    limit = await checkRateLimit(user.id, 20, 60_000);
+  } catch (err) {
+    console.error(
+      "POST /api/chat rate limit check failed:",
+      err instanceof Error ? err.name : "Unknown error"
+    );
+    return apiError("Request protection is temporarily unavailable.", "RATE_LIMIT_UNAVAILABLE", 503);
+  }
   if (!limit.allowed) {
     return apiError(
       `Too many requests. Please wait ${limit.retryAfterSeconds} seconds and try again.`,

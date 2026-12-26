@@ -40,6 +40,10 @@ export async function updateSession(request: NextRequest) {
   const isProtected = PROTECTED_PREFIXES.some((prefix) => matchesRoute(pathname, prefix));
   const isAuthPage = AUTH_ROUTES.some((route) => matchesRoute(pathname, route));
 
+  if (!isProtected && !isAuthPage) {
+    return supabaseResponse;
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -92,7 +96,10 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
   } catch (err) {
-    console.error("Middleware auth check failed:", err);
+    console.error(
+      "Middleware auth check failed:",
+      err instanceof Error ? err.name : "Unknown error"
+    );
     if (isProtected) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";

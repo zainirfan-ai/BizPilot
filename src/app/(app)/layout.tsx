@@ -10,8 +10,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+export const instant = false;
+
 async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
-  await connection();
   const supabase = await createClient();
   const {
     data: { user },
@@ -23,7 +24,7 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id, full_name, business_name, currency, theme, created_at")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -44,11 +45,12 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function AuthenticatedLayout({
+export default async function AuthenticatedLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  await connection();
   return (
     <Suspense
       fallback={

@@ -52,7 +52,7 @@ Defined in `supabase/schema.sql`:
 ## 7. AI Chatbot Design
 - **Context Building (`src/lib/chat-context.ts`)**: On each `POST /api/chat`, the server queries the user's live data and builds a compact (<1,500 tokens) plain-text snapshot containing shop name, currency, revenue totals, top 5 products (last 30 days), low/out-of-stock items, top 5 customers by spend (names and totals only—no PII such as emails/phones/addresses), and 10 recent orders.
 - **Prompt & Safety (`src/lib/openrouter.ts`)**: System prompt instructs the assistant to rely strictly on the snapshot, reply in the user's language (including Roman Urdu/Hinglish), refuse off-topic requests, and never reveal secrets.
-- **Resilience**: 25-second timeout for standard requests, 60-second abortable streaming requests, clear server-side provider error logging, and per-user rate limiting (20 requests/minute) via `src/lib/rate-limit.ts`. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`.
+- **Resilience**: 25-second timeout for standard requests, 60-second abortable streaming requests, clear server-side provider error logging, and shared Upstash Redis rate limits via `src/lib/rate-limit.ts` (20 authenticated AI requests/minute). `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`.
 - The customer assistant uses a separate prompt and public-only catalog snapshot; it has no customer, order, stock-count, or owner-chat access. Public chat is rate-limited by client IP.
 
 ## 8. Security Approach
@@ -61,10 +61,11 @@ Defined in `supabase/schema.sql`:
 - Every input is validated with Zod (`src/lib/validators.ts`), and `user_id` is always derived from `auth.uid()`—never from client payloads.
 - PostgreSQL Row Level Security (RLS) is enabled on all business tables as a second line of defense. Demo-data RPCs run as the authenticated caller and operate only on that user's records.
 - The public catalog RPC is `SECURITY DEFINER` but returns only explicitly selected public shop/catalog fields for active products; it does not expose direct table access or private business data.
+- Dynamic authenticated pages and public shop chat use per-request script nonces; the static theme initializer is hash-allowlisted. Inline styles remain allowed for existing UI style props. Static marketing pages retain inline allowances needed by Next.js hydration, with SRI enabled for generated script assets.
 
 ## 9. Deployment Setup
-Hosted on **Vercel** connected to GitHub, with **Supabase Cloud** for PostgreSQL and Auth. Apply the dated SQL migrations in `supabase/migrations/` to existing projects; the authenticated-access migration is required for PostgREST table grants, the demo-data migration adds demo flags and per-user RPCs, and the public-shop-chat migration adds the read-only public catalog RPC. Keep `OPENROUTER_API_KEY` server-only in Vercel; no Supabase service-role key is needed.
+Hosted on **Vercel** connected to GitHub, with **Supabase Cloud** for PostgreSQL and Auth. Apply the dated SQL migrations in `supabase/migrations/` to existing projects; the authenticated-access migration is required for PostgREST table grants, the demo-data migration adds demo flags and per-user RPCs, the public-shop-chat migration adds the read-only public catalog RPC, and `20261226_product_listing_performance.sql` adds the RLS-scoped product-listing RPC and supporting index without recreating tables. Configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in Vercel for shared rate limiting, and keep them server-only alongside `OPENROUTER_API_KEY`; no Supabase service-role key is needed.
 
 ## 10. Limitations & Future Improvements
-- **Limitations**: In-memory rate limiting resets on serverless cold starts; free OpenRouter model availability can change over time.
-- **Future Improvements**: Redis-backed distributed rate limiting, barcode scanning, direct WhatsApp Business API integration, and multi-user staff roles.
+- **Limitations**: Static marketing pages retain inline CSP allowances for Next.js hydration; dynamic app/chat pages use per-request nonces. Free OpenRouter model availability can change over time.
+- **Future Improvements**: Barcode scanning, direct WhatsApp Business API integration, and multi-user staff roles.

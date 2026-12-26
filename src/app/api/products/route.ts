@@ -1,8 +1,34 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireUser } from "@/lib/supabase/server";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { productSchema } from "@/lib/validators";
-import type { Product } from "@/types/database";
+
+const productPageSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string().uuid(),
+      user_id: z.string().uuid(),
+      name: z.string(),
+      sku: z.string().nullable(),
+      category: z.string().nullable(),
+      description: z.string().nullable(),
+      price: z.coerce.number(),
+      cost: z.coerce.number(),
+      stock: z.number().int(),
+      low_stock_threshold: z.number().int(),
+      is_active: z.boolean(),
+      is_demo: z.boolean(),
+      created_at: z.string(),
+      updated_at: z.string(),
+    })
+  ),
+  categories: z.array(z.string()),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+  totalPages: z.number().int().positive(),
+});
 
 export async function GET(request: NextRequest) {
   const { user, supabase, errorResponse } = await requireUser();
@@ -11,16 +37,30 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const q = (searchParams.get("q") ?? "").trim().toLowerCase();
   const category = (searchParams.get("category") ?? "").trim();
+  if (q.length > 150 || category.length > 80) {
+    return apiError("Product search filters are too long", "VALIDATION_ERROR", 400);
+  }
   const stockFilter = searchParams.get("stock") ?? "all";
   const sort = searchParams.get("sort") ?? "newest";
-  const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
-  const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") ?? "10") || 10));
+  const requestedPage = Number(searchParams.get("page") ?? "1");
+  const requestedPageSize = Number(searchParams.get("pageSize") ?? "10");
+  const page =
+    Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? Math.min(requestedPage, 2_147_483_647)
+      : 1;
+  const pageSize =
+    Number.isSafeInteger(requestedPageSize) && requestedPageSize > 0
+      ? Math.min(100, requestedPageSize)
+      : 10;
 
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
+  const { data, error } = await supabase.rpc("get_product_page", {
+    p_q: q,
+    p_category: category || "all",
+    p_stock_filter: stockFilter,
+    p_sort: sort,
+    p_page: page,
+    p_page_size: pageSize,
+  });
 
   if (error) {
     console.error("GET /api/products query failed:", {
@@ -30,64 +70,13 @@ export async function GET(request: NextRequest) {
     return apiError("Failed to load products", "DB_ERROR", 500);
   }
 
-  const allProducts = (data ?? []) as Product[];
-  const categories = Array.from(
-    new Set(allProducts.map((p) => p.category).filter((c): c is string => Boolean(c && c.trim())))
-  ).sort((a, b) => a.localeCompare(b));
-
-  let filtered = allProducts;
-
-  if (q) {
-    filtered = filtered.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.sku && p.sku.toLowerCase().includes(q)) ||
-        (p.category && p.category.toLowerCase().includes(q))
-    );
+  const parsed = productPageSchema.safeParse(data);
+  if (!parsed.success) {
+    console.error("GET /api/products RPC returned an invalid response:", parsed.error.issues);
+    return apiError("Failed to load products", "DB_ERROR", 500);
   }
 
-  if (category && category !== "all") {
-    filtered = filtered.filter((p) => p.category === category);
-  }
-
-  if (stockFilter === "in") {
-    filtered = filtered.filter((p) => p.stock > p.low_stock_threshold);
-  } else if (stockFilter === "low") {
-    filtered = filtered.filter((p) => p.stock > 0 && p.stock <= p.low_stock_threshold);
-  } else if (stockFilter === "out") {
-    filtered = filtered.filter((p) => p.stock === 0);
-  }
-
-  filtered = [...filtered].sort((a, b) => {
-    switch (sort) {
-      case "name":
-        return a.name.localeCompare(b.name);
-      case "price_asc":
-        return Number(a.price) - Number(b.price);
-      case "price_desc":
-        return Number(b.price) - Number(a.price);
-      case "stock_asc":
-        return a.stock - b.stock;
-      case "newest":
-      default:
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    }
-  });
-
-  const total = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const start = (safePage - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize);
-
-  return apiSuccess({
-    items,
-    categories,
-    total,
-    page: safePage,
-    pageSize,
-    totalPages,
-  });
+  return apiSuccess(parsed.data);
 }
 
 export async function POST(request: NextRequest) {
